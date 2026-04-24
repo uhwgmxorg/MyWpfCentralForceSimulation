@@ -17,16 +17,16 @@ namespace MyWpfCentralForceSimulation;
 /// </summary>
 public partial class MainWindow : Window, INotifyPropertyChanged
 {
-    public event PropertyChangedEventHandler PropertyChanged;
+    public event PropertyChangedEventHandler? PropertyChanged;
 
     #region INotify Changed Properties  
-    private string message;
+    private string message = string.Empty;
     public string Message
     {
         get { return message; }
         set { SetField(ref message, value, nameof(Message)); }
     }
-    private string output;
+    private string output = string.Empty;
     public string Output
     {
         get { return output; }
@@ -40,6 +40,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public MainWindow()
     {
         InitializeComponent();
+        DataContext = this;
     }
 
     /******************************/

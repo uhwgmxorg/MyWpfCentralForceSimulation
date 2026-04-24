@@ -6,13 +6,38 @@
         xmlns:local="clr-namespace:MyWpfCentralForceSimulation"
         mc:Ignorable="d"
         Loaded="Window_Loaded"
-        Title="MyWpfCoreAttributApp" Height="450" Width="800">
+        Title="MyWpfCentralForceSimulation" Height="600" Width="900">
     <Grid>
-        <Rectangle Fill="#FF5D5D5D" Height="48" Stroke="Black" VerticalAlignment="Top" Margin="10,10,9.6,0" Grid.ColumnSpan="2"/>
-        <Label Content="Messages click to clear" HorizontalContentAlignment="Center" VerticalAlignment="Top" Margin="32,19,34,0" FontSize="14.667" FontWeight="Bold" FontFamily="Segoe WP Black" Opacity="0.4" Height="29"/>
-        <Label Content="{Binding Message}" ToolTip="Click to clear" VerticalAlignment="Top" Margin="20,19,21,0" Height="29" Background="#FF7A7A7A" MouseDown="Lable_Message_MouseDown" Opacity="0.745" FontWeight="Bold"/>
-        <TextBox Text="{Binding Output}" Margin="10,63,90,10" TextWrapping="Wrap"/>
-        <Button Content="Clear" ToolTip="Clear the Output" ToolTipService.ShowDuration="0x7FFFFFFF" HorizontalAlignment="Right" Margin="0,0,10,35" VerticalAlignment="Bottom" Width="75" Click="Button_Clear_Click"/>
-        <Button Content="Close" ToolTip="Close MyWpfCoreAttributApp" ToolTipService.ShowDuration="0x7FFFFFFF" HorizontalAlignment="Right" Margin="0,0,10,10" VerticalAlignment="Bottom" Width="75" Click="Button_Close_Click"/>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="48"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="200"/>
+            <RowDefinition Height="35"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Rectangle Grid.Row="0" Fill="#FF5D5D5D" Height="48" Stroke="Black" VerticalAlignment="Top" Margin="10,0,10,0"/>
+        <Label Grid.Row="0" Content="Messages click to clear" HorizontalContentAlignment="Center" VerticalAlignment="Center" Margin="32,0,32,0" FontSize="14.667" FontWeight="Bold" FontFamily="Segoe WP Black" Opacity="0.4"/>
+        <Label Grid.Row="0" Content="{Binding Message}" ToolTip="Click to clear" VerticalAlignment="Center" Margin="20,0,20,0" Height="29" Background="#FF7A7A7A" MouseDown="Lable_Message_MouseDown" Opacity="0.745" FontWeight="Bold"/>
+
+        <!-- Simulation Canvas -->
+        <Canvas x:Name="SimulationCanvas" Grid.Row="1" Background="Black" Margin="10,10,10,10">
+            <!-- Sonne (gelb, in der Mitte) -->
+            <Ellipse x:Name="Sun" Fill="Yellow" Width="40" Height="40" Stroke="Orange" StrokeThickness="2"/>
+
+            <!-- Planet (blau, Erde) -->
+            <Ellipse x:Name="Earth" Fill="DodgerBlue" Width="20" Height="20" Stroke="LightBlue" StrokeThickness="1"/>
+        </Canvas>
+
+        <!-- Output TextBox -->
+        <TextBox Grid.Row="2" Text="{Binding Output}" Margin="10,10,10,10" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
+
+        <!-- Buttons -->
+        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="10,0,10,5">
+            <Button Content="Start" ToolTip="Start Simulation" Width="75" Margin="0,0,5,0" Click="Button_Start_Click"/>
+            <Button Content="Stop" ToolTip="Stop Simulation" Width="75" Margin="0,0,5,0" Click="Button_Stop_Click"/>
+            <Button Content="Clear" ToolTip="Clear the Output" Width="75" Margin="0,0,5,0" Click="Button_Clear_Click"/>
+            <Button Content="Close" ToolTip="Close Application" Width="75" Click="Button_Close_Click"/>
+        </StackPanel>
     </Grid>
 </Window>

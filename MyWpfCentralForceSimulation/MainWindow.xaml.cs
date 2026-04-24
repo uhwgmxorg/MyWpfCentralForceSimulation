@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.ComponentModel;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
@@ -34,6 +35,30 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     }
     #endregion
 
+    #region Simulation Variables
+    // Physikalische Konstanten
+    private const double G = 6.674e-11;  // Gravitationskonstante (m³ kg?¹ s?²)
+
+    // Massen (kg)
+    private double sunMass = 1.989e30;      // Masse der Sonne
+    private double earthMass = 5.972e24;    // Masse der Erde
+
+    // Position und Geschwindigkeit (in Metern, wird auf Pixel skaliert)
+    private double earthX;
+    private double earthY;
+    private double velocityX;
+    private double velocityY;
+
+    // Simulationsparameter
+    private double timeStep = 3600.0;       // Zeitschritt (1 Stunde in Sekunden)
+    private double scaleFactor = 1.0e9;     // Skalierungsfaktor: 1 Pixel = 1 Mrd. Meter
+    private bool isSimulationRunning = false;
+
+    // Sonne Position (Zentrum)
+    private double sunX;
+    private double sunY;
+    #endregion
+
     /// <summary>
     /// Constructor
     /// </summary>
@@ -41,6 +66,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         InitializeComponent();
         DataContext = this;
+
+        CompositionTarget.Rendering += CompositionTarget_Rendering;
     }
 
     /******************************/
@@ -48,6 +75,28 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     /******************************/
     #region Button Events
 
+
+    /// <summary>
+    /// Button_Start_Click
+    /// </summary>
+    /// <param name="sender"></param>
+    /// <param name="e"></param>
+    private void Button_Start_Click(object sender, RoutedEventArgs e)
+    {
+        isSimulationRunning = true;
+        Message = "Simulation started";
+    }
+
+    /// <summary>
+    /// Button_Stop_Click
+    /// </summary>
+    /// <param name="sender"></param>
+    /// <param name="e"></param>
+    private void Button_Stop_Click(object sender, RoutedEventArgs e)
+    {
+        isSimulationRunning = false;
+        Message = "Simulation stopped";
+    }
 
     /// <summary>
     /// Button_Clear_Click
@@ -92,6 +141,21 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
         Message = "Welcome to MyWpfCentralForceSimulation";
+        InitializeSimulation();
+    }
+
+    /// <summary>
+    /// CompositionTarget_Rendering
+    /// Wird bei jedem Frame aufgerufen für flüssige Animation
+    /// </summary>
+    /// <param name="sender"></param>
+    /// <param name="e"></param>
+    private void CompositionTarget_Rendering(object? sender, EventArgs e)
+    {
+        if (isSimulationRunning)
+        {
+            UpdateSimulation();
+        }
     }
 
     /// <summary>
@@ -110,6 +174,83 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     /*      Other Functions       */
     /******************************/
     #region Other Functions
+
+    /// <summary>
+    /// InitializeSimulation
+    /// Initialisiert die Simulation mit Startbedingungen
+    /// </summary>
+    private void InitializeSimulation()
+    {
+        // Sonne in der Mitte des Canvas positionieren
+        sunX = SimulationCanvas.ActualWidth / 2;
+        sunY = SimulationCanvas.ActualHeight / 2;
+
+        Canvas.SetLeft(Sun, sunX - Sun.Width / 2);
+        Canvas.SetTop(Sun, sunY - Sun.Height / 2);
+
+        // Erde: Startposition bei ca. 150 Mio. km (1 AU)
+        double initialDistance = 1.496e11;  // 1 AU in Metern
+        earthX = initialDistance;
+        earthY = 0;
+
+        // Kreisbahngeschwindigkeit berechnen: v = sqrt(G * M / r)
+        double v0 = Math.Sqrt(G * sunMass / initialDistance);
+        velocityX = 0;
+        velocityY = v0;  // Tangentialgeschwindigkeit
+
+        UpdateEarthPosition();
+
+        Output = $"Simulation initialized:\n";
+        Output += $"Earth distance: {initialDistance / 1e9:F2} Mio. km\n";
+        Output += $"Initial velocity: {v0 / 1000:F2} km/s\n";
+        Output += $"Scale: 1 pixel = {scaleFactor / 1e9} Mio. km\n";
+    }
+
+    /// <summary>
+    /// UpdateSimulation
+    /// Berechnet die Gravitationskraft und aktualisiert Position
+    /// </summary>
+    private void UpdateSimulation()
+    {
+        // Abstand zwischen Erde und Sonne berechnen
+        double dx = earthX;
+        double dy = earthY;
+        double distance = Math.Sqrt(dx * dx + dy * dy);
+
+        // Gravitationskraft: F = G * m1 * m2 / r²
+        double force = G * sunMass * earthMass / (distance * distance);
+
+        // Beschleunigung: a = F / m
+        double acceleration = force / earthMass;
+
+        // Beschleunigungsrichtung (zur Sonne hin)
+        double ax = -acceleration * dx / distance;
+        double ay = -acceleration * dy / distance;
+
+        // Geschwindigkeit aktualisieren (Euler-Verfahren)
+        velocityX += ax * timeStep;
+        velocityY += ay * timeStep;
+
+        // Position aktualisieren
+        earthX += velocityX * timeStep;
+        earthY += velocityY * timeStep;
+
+        UpdateEarthPosition();
+    }
+
+    /// <summary>
+    /// UpdateEarthPosition
+    /// Aktualisiert die Position der Erde auf dem Canvas
+    /// </summary>
+    private void UpdateEarthPosition()
+    {
+        // Position auf Canvas-Koordinaten skalieren
+        double screenX = sunX + earthX / scaleFactor;
+        double screenY = sunY + earthY / scaleFactor;
+
+        Canvas.SetLeft(Earth, screenX - Earth.Width / 2);
+        Canvas.SetTop(Earth, screenY - Earth.Height / 2);
+    }
 
     /// <summary>
     /// SetField

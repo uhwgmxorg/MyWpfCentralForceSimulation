@@ -30,9 +30,30 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public string Output
     {
         get { return output; }
-        set { SetField(ref output, value, nameof(Output)); }
+        set
+        {
+            SetField(ref output, value, nameof(Output));
+            ScrollOutputToEnd();
+        }
     }
     #endregion
+
+    #region Simulation Variables
+    // Position der Sonne
+    private double sunX = 200;
+    private double sunY = 200;
+
+    // Position der Erde
+    private double earthX = 100;
+    private double earthY = 100;
+
+    // Bewegungsrichtung und Geschwindigkeit
+    private double earthSpeedX = 2;
+    private double earthSpeedY = 1;
+    #endregion
+
+    // Referenz zur TextBox für direkten Zugriff
+    private TextBox? outputTextBox;
 
     /// <summary>
     /// Constructor
@@ -41,6 +62,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         InitializeComponent();
         DataContext = this;
+
+        // TextBox-Referenz speichern nach dem Laden
+        Loaded += (s, e) => FindOutputTextBox();
     }
 
     /******************************/
@@ -48,6 +72,60 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     /******************************/
     #region Button Events
 
+    /// <summary>
+    /// Button_Start_Click
+    /// </summary>
+    /// <param name="sender"></param>
+    /// <param name="e"></param>
+    private void Button_Start_Click(object sender, RoutedEventArgs e)
+    {
+        Message = "Start - Bewege die Erde";
+
+        // Erde bewegen (relativ zur aktuellen Position)
+        earthX += 50;
+        earthY += 30;
+
+        UpdatePositions();
+    }
+
+    /// <summary>
+    /// Button_Stop_Click
+    /// </summary>
+    /// <param name="sender"></param>
+    /// <param name="e"></param>
+    private void Button_Stop_Click(object sender, RoutedEventArgs e)
+    {
+        Message = "Stop - Sonne zurück in die Mitte";
+
+        // Erde bewegen (relativ zur aktuellen Position)
+        earthX -= 50;
+        earthY -= 30;
+
+        UpdatePositions();
+    }
+
+    /// <summary>
+    /// Button_Reset_Click
+    /// </summary>
+    /// <param name="sender"></param>
+    /// <param name="e"></param>
+    private void Button_Reset_Click(object sender, RoutedEventArgs e)
+    {
+        Message = "Reset Positions";
+
+        // Position der Sonne
+        // Sonne in die Mitte des Canvas setzen
+        sunX = SimulationCanvas.ActualWidth / 2;
+        sunY = SimulationCanvas.ActualHeight / 2;
+
+        // Position der Erde
+        earthX = 100;
+        earthY = 100;
+        UpdatePositions();
+
+        Output += $"Sonne: X={sunX:F0}, Y={sunY:F0}\n";
+        Output += $"Erde: X={earthX:F0}, Y={earthY:F0}\n";
+    }
 
     /// <summary>
     /// Button_Clear_Click
@@ -92,6 +170,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
         Message = "Welcome to MyWpfCentralForceSimulation";
+
+        // Anfangspositionen setzen
+        InitializePositions();
     }
 
     /// <summary>
@@ -110,6 +191,79 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     /*      Other Functions       */
     /******************************/
     #region Other Functions
+
+    /// <summary>
+    /// FindOutputTextBox
+    /// Findet die Output-TextBox im Visual Tree
+    /// </summary>
+    private void FindOutputTextBox()
+    {
+        // Suche alle TextBoxen im Grid
+        if (Content is Grid grid)
+        {
+            foreach (var child in grid.Children)
+            {
+                if (child is TextBox tb)
+                {
+                    outputTextBox = tb;
+                    break;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// ScrollOutputToEnd
+    /// Scrollt die TextBox automatisch nach unten
+    /// </summary>
+    private void ScrollOutputToEnd()
+    {
+        if (outputTextBox != null)
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                outputTextBox.ScrollToEnd();
+            }), System.Windows.Threading.DispatcherPriority.Background);
+        }
+    }
+
+    /// <summary>
+    /// InitializePositions
+    /// Setzt die Anfangspositionen von Sonne und Erde
+    /// </summary>
+    private void InitializePositions()
+    {
+        // Sonne in die Mitte
+        sunX = SimulationCanvas.ActualWidth / 2;
+        sunY = SimulationCanvas.ActualHeight / 2;
+
+        // Erde links oben
+        earthX = 100;
+        earthY = 100;
+
+        UpdatePositions();
+
+        Output = "Positionen initialisiert:\n";
+        Output += $"Sonne: X={sunX:F0}, Y={sunY:F0}\n";
+        Output += $"Erde: X={earthX:F0}, Y={earthY:F0}\n";
+    }
+
+    /// <summary>
+    /// UpdatePositions
+    /// Aktualisiert die visuellen Positionen im Canvas
+    /// </summary>
+    private void UpdatePositions()
+    {
+        // Sonne positionieren (Mittelpunkt des Kreises)
+        Canvas.SetLeft(Sun, sunX - Sun.Width / 2);
+        Canvas.SetTop(Sun, sunY - Sun.Height / 2);
+
+        // Erde positionieren (Mittelpunkt des Kreises)
+        Canvas.SetLeft(Earth, earthX - Earth.Width / 2);
+        Canvas.SetTop(Earth, earthY - Earth.Height / 2);
+
+        Output += $"Update: Erde bei X={earthX:F0}, Y={earthY:F0}\n";
+    }
 
     /// <summary>
     /// SetField

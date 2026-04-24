@@ -9,6 +9,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Navigation;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 
 namespace MyWpfCentralForceSimulation;
 
@@ -50,6 +51,17 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     // Bewegungsrichtung und Geschwindigkeit
     private double earthSpeedX = 2;
     private double earthSpeedY = 1;
+
+    // Zeitschritt (Zeit zwischen Berechnungen)
+    private double deltaTime = 1.0;
+
+    // Timer für automatische Animation
+    private DispatcherTimer? animationTimer;
+    private bool isRunning = false;
+
+    // Frame-Counter für Output (nicht bei jedem Frame ausgeben)
+    private int frameCounter = 0;
+    private const int OutputEveryNFrames = 20; // Nur alle 20 Frames ausgeben
     #endregion
 
     // Referenz zur TextBox für direkten Zugriff
@@ -65,6 +77,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         // TextBox-Referenz speichern nach dem Laden
         Loaded += (s, e) => FindOutputTextBox();
+
+        // Timer initialisieren
+        InitializeTimer();
     }
 
     /******************************/
@@ -79,13 +94,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     /// <param name="e"></param>
     private void Button_Start_Click(object sender, RoutedEventArgs e)
     {
-        Message = "Start - Bewege die Erde";
-
-        // Erde bewegen (relativ zur aktuellen Position)
-        earthX += 50;
-        earthY += 30;
-
-        UpdatePositions();
+        if (!isRunning)
+        {
+            isRunning = true;
+            animationTimer?.Start();
+            Message = "Simulation gestartet";
+            Output += "--- Simulation gestartet ---\n";
+        }
     }
 
     /// <summary>
@@ -95,13 +110,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     /// <param name="e"></param>
     private void Button_Stop_Click(object sender, RoutedEventArgs e)
     {
-        Message = "Stop - Sonne zurück in die Mitte";
-
-        // Erde bewegen (relativ zur aktuellen Position)
-        earthX -= 50;
-        earthY -= 30;
-
-        UpdatePositions();
+        if (isRunning)
+        {
+            isRunning = false;
+            animationTimer?.Stop();
+            Message = "Simulation gestoppt";
+            Output += "--- Simulation gestoppt ---\n";
+        }
     }
 
     /// <summary>
@@ -111,6 +126,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     /// <param name="e"></param>
     private void Button_Reset_Click(object sender, RoutedEventArgs e)
     {
+        // Simulation stoppen
+        isRunning = false;
+        animationTimer?.Stop();
+
         Message = "Reset Positions";
 
         // Position der Sonne
@@ -127,6 +146,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         UpdatePositions();
 
+        Output += "--- Reset ---\n";
         Output += $"Sonne: X={sunX:F0}, Y={sunY:F0}\n";
         Output += $"Erde: X={earthX:F0}, Y={earthY:F0}\n";
     }
@@ -217,6 +237,34 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     }
 
     /// <summary>
+    /// InitializeTimer
+    /// Initialisiert den Animations-Timer
+    /// </summary>
+    private void InitializeTimer()
+    {
+        animationTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(50) // 20 FPS (50ms pro Frame)
+        };
+        animationTimer.Tick += AnimationTimer_Tick;
+    }
+
+    /// <summary>
+    /// AnimationTimer_Tick
+    /// Wird bei jedem Timer-Tick aufgerufen
+    /// </summary>
+    private void AnimationTimer_Tick(object? sender, EventArgs e)
+    {
+        // Neue Position berechnen
+        var (newX, newY) = CalculateNewPosition(earthX, earthY, earthSpeedX, earthSpeedY, deltaTime);
+
+        earthX = newX;
+        earthY = newY;
+
+        UpdatePositions();
+    }
+
+    /// <summary>
     /// ScrollOutputToEnd
     /// Scrollt die TextBox automatisch nach unten
     /// </summary>
@@ -250,6 +298,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         Output = "Positionen initialisiert:\n";
         Output += $"Sonne: X={sunX:F0}, Y={sunY:F0}\n";
         Output += $"Erde: X={earthX:F0}, Y={earthY:F0}\n";
+        Output += $"Geschwindigkeit: vX={earthSpeedX:F1}, vY={earthSpeedY:F1}\n";
+        Output += $"Zeit pro Schritt: {deltaTime:F1}\n";
     }
 
     /// <summary>
@@ -269,7 +319,20 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         // Bahnpunkt setzen (kleiner Dot an der aktuellen Position)
         AddTrailDot(earthX, earthY);
 
-        Output += $"Update: Erde bei X={earthX:F0}, Y={earthY:F0}\n";
+        // Nur alle N Frames ausgeben, um Performance zu sparen
+        if (isRunning)
+        {
+            frameCounter++;
+            if (frameCounter >= OutputEveryNFrames)
+            {
+                Output += $"Position: X={earthX:F1}, Y={earthY:F1}\n";
+                frameCounter = 0;
+            }
+        }
+        else
+        {
+            Output += $"Update: Erde bei X={earthX:F0}, Y={earthY:F0}\n";
+        }
     }
 
     /// <summary>
@@ -320,6 +383,25 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             SimulationCanvas.Children.Remove(dot);
         }
+    }
+
+    /// <summary>
+    /// CalculateNewPosition
+    /// Berechnet die neue Position basierend auf Geschwindigkeit und Zeit
+    /// </summary>
+    /// <param name="x">Aktuelle X-Position</param>
+    /// <param name="y">Aktuelle Y-Position</param>
+    /// <param name="speedX">Geschwindigkeit in X-Richtung</param>
+    /// <param name="speedY">Geschwindigkeit in Y-Richtung</param>
+    /// <param name="time">Zeitschritt (deltaTime)</param>
+    /// <returns>Tuple mit neuer (X, Y) Position</returns>
+    private (double newX, double newY) CalculateNewPosition(double x, double y, double speedX, double speedY, double time)
+    {
+        // Einfache lineare Bewegung: neue Position = alte Position + Geschwindigkeit * Zeit
+        double newX = x + speedX * time;
+        double newY = y + speedY * time;
+
+        return (newX, newY);
     }
 
     /// <summary>

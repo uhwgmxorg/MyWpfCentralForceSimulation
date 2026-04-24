@@ -121,6 +121,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         // Position der Erde
         earthX = 100;
         earthY = 100;
+
+        // Bahnpunkte löschen
+        ClearTrailDots();
+
         UpdatePositions();
 
         Output += $"Sonne: X={sunX:F0}, Y={sunY:F0}\n";
@@ -262,7 +266,60 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         Canvas.SetLeft(Earth, earthX - Earth.Width / 2);
         Canvas.SetTop(Earth, earthY - Earth.Height / 2);
 
+        // Bahnpunkt setzen (kleiner Dot an der aktuellen Position)
+        AddTrailDot(earthX, earthY);
+
         Output += $"Update: Erde bei X={earthX:F0}, Y={earthY:F0}\n";
+    }
+
+    /// <summary>
+    /// AddTrailDot
+    /// Fügt einen kleinen Punkt zur Bahnspur hinzu
+    /// </summary>
+    /// <param name="x">X-Position der Erde</param>
+    /// <param name="y">Y-Position der Erde</param>
+    private void AddTrailDot(double x, double y)
+    {
+        // Kleiner Punkt (2x2 Pixel)
+        Ellipse dot = new Ellipse
+        {
+            Width = 2,
+            Height = 2,
+            Fill = Brushes.LightBlue,
+            Opacity = 0.6
+        };
+
+        // Position auf dem Canvas setzen (zentriert auf der Erde-Position)
+        Canvas.SetLeft(dot, x - dot.Width / 2);
+        Canvas.SetTop(dot, y - dot.Height / 2);
+
+        // Zum Canvas hinzufügen
+        SimulationCanvas.Children.Add(dot);
+    }
+
+    /// <summary>
+    /// ClearTrailDots
+    /// Löscht alle Bahnpunkte vom Canvas (außer Sonne und Erde)
+    /// </summary>
+    private void ClearTrailDots()
+    {
+        // Liste der zu entfernenden Elemente erstellen
+        var dotsToRemove = new List<UIElement>();
+
+        foreach (UIElement child in SimulationCanvas.Children)
+        {
+            // Nur Ellipsen löschen, die nicht Sonne oder Erde sind
+            if (child is Ellipse ellipse && ellipse != Sun && ellipse != Earth)
+            {
+                dotsToRemove.Add(ellipse);
+            }
+        }
+
+        // Alle gesammelten Punkte entfernen
+        foreach (var dot in dotsToRemove)
+        {
+            SimulationCanvas.Children.Remove(dot);
+        }
     }
 
     /// <summary>

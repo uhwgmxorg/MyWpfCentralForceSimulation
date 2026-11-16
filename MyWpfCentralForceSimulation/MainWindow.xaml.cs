@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
@@ -84,12 +85,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private const double OrbitRadius = 150;
 
     // Zeitschritt (Zeit zwischen Berechnungen)
-    // Angepasst an die ~60 FPS Timer-Rate (vorher 1.0 bei 20 FPS),
-    // damit sich die physikalische Geschwindigkeit der Simulation nicht ändert.
-    private double deltaTime = 0.32;
+    // Wird dynamisch aus der tatsächlich vergangenen Zeit pro Frame berechnet
+    // (siehe CompositionTarget.Rendering), daher nur noch Skalierungsfaktor.
+    private const double TimeScale = 20.0;
 
-    // Timer für automatische Animation
-    private DispatcherTimer? animationTimer;
+    // Rendering-synchrone Animation (statt DispatcherTimer) für flüssige Bewegung
+    private readonly Stopwatch animationStopwatch = new();
     private bool isRunning = false;
 
     // Frame-Counter für Output (nicht bei jedem Frame ausgeben)
@@ -120,9 +121,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         // TextBox-Referenz speichern nach dem Laden
         Loaded += (s, e) => FindOutputTextBox();
-
-        // Timer initialisieren
-        InitializeTimer();
     }
 
     /******************************/
@@ -164,7 +162,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             }
 
             isRunning = true;
-            animationTimer?.Start();
+            animationStopwatch.Restart();
+            CompositionTarget.Rendering += CompositionTarget_Rendering;
             Message = "Simulation gestartet";
             Output += "--- Simulation gestartet ---\n";
             Output += $"m1={sunMass:F3}, m2={earthMass:F3}, gamma={gamma:F2}\n";
@@ -182,7 +181,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (isRunning)
         {
             isRunning = false;
-            animationTimer?.Stop();
+            CompositionTarget.Rendering -= CompositionTarget_Rendering;
             Message = "Simulation gestoppt";
             Output += "--- Simulation gestoppt ---\n";
         }
@@ -197,7 +196,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         // Simulation stoppen
         isRunning = false;
-        animationTimer?.Stop();
+        CompositionTarget.Rendering -= CompositionTarget_Rendering;
 
         Message = "Reset Positions";
 
@@ -237,7 +236,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
 
         isRunning = false;
-        animationTimer?.Stop();
+        CompositionTarget.Rendering -= CompositionTarget_Rendering;
 
         sunMass = parsedSunMass;
         earthMass = parsedEarthMass;
@@ -386,7 +385,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (isRunning)
         {
             isRunning = false;
-            animationTimer?.Stop();
+            CompositionTarget.Rendering -= CompositionTarget_Rendering;
             Output += "--- Simulation gestoppt (Objekt wird verschoben) ---\n";
         }
 
@@ -490,24 +489,22 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     }
 
     /// <summary>
-    /// InitializeTimer
-    /// Initialisiert den Animations-Timer
+    /// CompositionTarget_Rendering
+    /// Wird synchron zum Bildschirm-Rendering (VSync) für jeden Frame aufgerufen.
+    /// Dadurch läuft die Animation deutlich flüssiger als mit einem DispatcherTimer,
+    /// der nur mit Background-Priorität tickt.
     /// </summary>
-    private void InitializeTimer()
+    private void CompositionTarget_Rendering(object? sender, EventArgs e)
     {
-        animationTimer = new DispatcherTimer
-        {
-            Interval = TimeSpan.FromMilliseconds(16) // ~60 FPS (16ms pro Frame)
-        };
-        animationTimer.Tick += AnimationTimer_Tick;
-    }
+        double elapsedSeconds = animationStopwatch.Elapsed.TotalSeconds;
+        animationStopwatch.Restart();
 
-    /// <summary>
-    /// AnimationTimer_Tick
-    /// Wird bei jedem Timer-Tick aufgerufen
-    /// </summary>
-    private void AnimationTimer_Tick(object? sender, EventArgs e)
-    {
+        // Sehr große Zeitsprünge (z.B. nach Fenster-Minimieren) begrenzen,
+        // damit die Simulation nicht "springt".
+        elapsedSeconds = Math.Min(elapsedSeconds, 0.1);
+
+        double step = elapsedSeconds * TimeScale;
+
         var nextState = CalculateNewPosition(
             earthX,
             earthY,
@@ -518,7 +515,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             sunMass,
             earthMass,
             gamma,
-            deltaTime);
+            step);
 
         earthX = nextState.newX;
         earthY = nextState.newY;
@@ -565,7 +562,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         Output += $"m1={SunMassInput}, m2={EarthMassInput}, gamma={gamma:F2}\n";
         Output += $"V0 Eingabe: {EarthV0Input}\n";
         Output += $"Geschwindigkeit: vX={earthSpeedX:F1}, vY={earthSpeedY:F1}\n";
-        Output += $"Zeit pro Schritt: {deltaTime:F1}\n";
+        Output += $"Zeitskalierung: {TimeScale:F1}\n";
     }
 
     /// <summary>

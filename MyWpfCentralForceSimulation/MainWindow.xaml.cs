@@ -10,6 +10,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Navigation;
 using System.Windows.Shapes;
 using System.Windows.Threading;
+using System.Globalization;
 
 namespace MyWpfCentralForceSimulation;
 
@@ -37,6 +38,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             ScrollOutputToEnd();
         }
     }
+
+    private string earthV0Input = "2.24";
+    public string EarthV0Input
+    {
+        get { return earthV0Input; }
+        set { SetField(ref earthV0Input, value, nameof(EarthV0Input)); }
+    }
     #endregion
 
     #region Simulation Variables
@@ -62,6 +70,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     // Frame-Counter für Output (nicht bei jedem Frame ausgeben)
     private int frameCounter = 0;
     private const int OutputEveryNFrames = 20; // Nur alle 20 Frames ausgeben
+
+    // Drag & Drop für Anfangsbedingungen
+    private bool isDragging;
+    private Ellipse? draggedBody;
+    private double dragOffsetX;
+    private double dragOffsetY;
     #endregion
 
     // Referenz zur TextBox für direkten Zugriff
@@ -96,10 +110,25 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         if (!isRunning)
         {
+            if (!TryParseV0(out double v0))
+            {
+                Message = "Ungültiger V0-Wert";
+                Output += "Bitte V0 als Zahl eingeben (z.B. 2.24 oder 2,24).\n";
+                return;
+            }
+
+            if (!ApplyTangentialVelocity(v0))
+            {
+                Message = "V0 konnte nicht gesetzt werden";
+                Output += "Erde und Sonne sind zu nah beieinander für Tangentialrichtung.\n";
+                return;
+            }
+
             isRunning = true;
             animationTimer?.Start();
             Message = "Simulation gestartet";
             Output += "--- Simulation gestartet ---\n";
+            Output += $"V0 gesetzt: {v0:F2} | vX={earthSpeedX:F2}, vY={earthSpeedY:F2}\n";
         }
     }
 
@@ -210,6 +239,97 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         Message = "";
     }
 
+    /// <summary>
+    /// Body_MouseLeftButtonDown
+    /// Startet das Ziehen von Sonne oder Erde
+    /// </summary>
+    private void Body_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not Ellipse body)
+        {
+            return;
+        }
+
+        if (isRunning)
+        {
+            isRunning = false;
+            animationTimer?.Stop();
+            Output += "--- Simulation gestoppt (Objekt wird verschoben) ---\n";
+        }
+
+        Point mousePos = e.GetPosition(SimulationCanvas);
+        double bodyCenterX = body == Sun ? sunX : earthX;
+        double bodyCenterY = body == Sun ? sunY : earthY;
+
+        dragOffsetX = bodyCenterX - mousePos.X;
+        dragOffsetY = bodyCenterY - mousePos.Y;
+
+        draggedBody = body;
+        isDragging = true;
+        body.CaptureMouse();
+        e.Handled = true;
+    }
+
+    /// <summary>
+    /// Body_MouseMove
+    /// Aktualisiert Position während des Ziehens
+    /// </summary>
+    private void Body_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (!isDragging || draggedBody is null)
+        {
+            return;
+        }
+
+        Point mousePos = e.GetPosition(SimulationCanvas);
+        double newX = mousePos.X + dragOffsetX;
+        double newY = mousePos.Y + dragOffsetY;
+
+        double halfWidth = draggedBody.Width / 2;
+        double halfHeight = draggedBody.Height / 2;
+
+        newX = Math.Clamp(newX, halfWidth, SimulationCanvas.ActualWidth - halfWidth);
+        newY = Math.Clamp(newY, halfHeight, SimulationCanvas.ActualHeight - halfHeight);
+
+        if (draggedBody == Sun)
+        {
+            sunX = newX;
+            sunY = newY;
+        }
+        else if (draggedBody == Earth)
+        {
+            earthX = newX;
+            earthY = newY;
+        }
+
+        UpdatePositions(addTrailDot: false);
+    }
+
+    /// <summary>
+    /// Body_MouseLeftButtonUp
+    /// Beendet das Ziehen
+    /// </summary>
+    private void Body_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!isDragging || draggedBody is null)
+        {
+            return;
+        }
+
+        draggedBody.ReleaseMouseCapture();
+
+        string bodyName = draggedBody == Sun ? "Sonne" : "Erde";
+        double x = draggedBody == Sun ? sunX : earthX;
+        double y = draggedBody == Sun ? sunY : earthY;
+
+        draggedBody = null;
+        isDragging = false;
+
+        Message = $"{bodyName} positioniert";
+        Output += $"{bodyName} gesetzt auf X={x:F0}, Y={y:F0}\n";
+        e.Handled = true;
+    }
+
     #endregion
     /******************************/
     /*      Other Functions       */
@@ -298,15 +418,45 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         Output = "Positionen initialisiert:\n";
         Output += $"Sonne: X={sunX:F0}, Y={sunY:F0}\n";
         Output += $"Erde: X={earthX:F0}, Y={earthY:F0}\n";
+        Output += $"V0 Eingabe: {EarthV0Input}\n";
         Output += $"Geschwindigkeit: vX={earthSpeedX:F1}, vY={earthSpeedY:F1}\n";
         Output += $"Zeit pro Schritt: {deltaTime:F1}\n";
+    }
+
+    private bool TryParseV0(out double v0)
+    {
+        if (double.TryParse(EarthV0Input, NumberStyles.Float, CultureInfo.CurrentCulture, out v0))
+        {
+            return true;
+        }
+
+        return double.TryParse(EarthV0Input, NumberStyles.Float, CultureInfo.InvariantCulture, out v0);
+    }
+
+    private bool ApplyTangentialVelocity(double v0)
+    {
+        double dx = earthX - sunX;
+        double dy = earthY - sunY;
+        double radius = Math.Sqrt(dx * dx + dy * dy);
+
+        if (radius < 0.001)
+        {
+            return false;
+        }
+
+        double tx = -dy / radius;
+        double ty = dx / radius;
+
+        earthSpeedX = tx * v0;
+        earthSpeedY = ty * v0;
+        return true;
     }
 
     /// <summary>
     /// UpdatePositions
     /// Aktualisiert die visuellen Positionen im Canvas
     /// </summary>
-    private void UpdatePositions()
+    private void UpdatePositions(bool addTrailDot = true)
     {
         // Sonne positionieren (Mittelpunkt des Kreises)
         Canvas.SetLeft(Sun, sunX - Sun.Width / 2);
@@ -317,7 +467,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         Canvas.SetTop(Earth, earthY - Earth.Height / 2);
 
         // Bahnpunkt setzen (kleiner Dot an der aktuellen Position)
-        AddTrailDot(earthX, earthY);
+        if (addTrailDot)
+        {
+            AddTrailDot(earthX, earthY);
+        }
 
         // Nur alle N Frames ausgeben, um Performance zu sparen
         if (isRunning)

@@ -23,6 +23,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;
 
+    private const string DefaultEarthV0Input = "2.24";
+    private const string DefaultSunMassInput = "5000";
+    private const string DefaultEarthMassInput = "1";
+
     #region INotify Changed Properties  
     private string message = string.Empty;
     public string Message
@@ -41,21 +45,21 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
-    private string earthV0Input = "2.24";
+    private string earthV0Input = DefaultEarthV0Input;
     public string EarthV0Input
     {
         get { return earthV0Input; }
         set { SetField(ref earthV0Input, value, nameof(EarthV0Input)); }
     }
 
-    private string sunMassInput = "5000";
+    private string sunMassInput = DefaultSunMassInput;
     public string SunMassInput
     {
         get { return sunMassInput; }
         set { SetField(ref sunMassInput, value, nameof(SunMassInput)); }
     }
 
-    private string earthMassInput = "1";
+    private string earthMassInput = DefaultEarthMassInput;
     public string EarthMassInput
     {
         get { return earthMassInput; }
@@ -208,6 +212,18 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         // Position der Erde
         earthX = 100;
         earthY = 100;
+
+        // Startwerte für Eingaben zurücksetzen
+        EarthV0Input = DefaultEarthV0Input;
+        SunMassInput = DefaultSunMassInput;
+        EarthMassInput = DefaultEarthMassInput;
+
+        // Interne Simulationswerte zurücksetzen
+        TryParseMasses(out sunMass, out earthMass);
+        if (TryParseV0(out double resetV0))
+        {
+            ApplyTangentialVelocity(resetV0);
+        }
 
         // Bahnpunkte löschen
         ClearTrailDots();

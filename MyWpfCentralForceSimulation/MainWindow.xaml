@@ -29,20 +29,20 @@
                      MouseLeftButtonUp="Body_MouseLeftButtonUp"/>
         </Canvas>
 
-        <StackPanel HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,63,10,0" Width="80">
-            <Label Content="V0" Foreground="White" HorizontalContentAlignment="Center" Padding="0"/>
+        <StackPanel HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,63,10,0" Width="75">
+            <Label Content="V0" Foreground="Black" HorizontalContentAlignment="Center" Padding="0"/>
             <TextBox Text="{Binding EarthV0Input, UpdateSourceTrigger=PropertyChanged}"
                      HorizontalContentAlignment="Right"
                      ToolTip="Tangentiale Anfangsgeschwindigkeit (Pixel pro Schritt)"
                      Margin="0,0,0,4"/>
 
-            <Label Content="m1 Sonne" Foreground="White" HorizontalContentAlignment="Center" Padding="0"/>
+            <Label Content="m1 Sonne" Foreground="Black" HorizontalContentAlignment="Center" Padding="0"/>
             <TextBox Text="{Binding SunMassInput, UpdateSourceTrigger=PropertyChanged}"
                      HorizontalContentAlignment="Right"
                      ToolTip="Masse der Sonne"
                      Margin="0,0,0,4"/>
 
-            <Label Content="m2 Erde" Foreground="White" HorizontalContentAlignment="Center" Padding="0"/>
+            <Label Content="m2 Erde" Foreground="Black" HorizontalContentAlignment="Center" Padding="0"/>
             <TextBox Text="{Binding EarthMassInput, UpdateSourceTrigger=PropertyChanged}"
                      HorizontalContentAlignment="Right"
                      ToolTip="Masse der Erde"/>

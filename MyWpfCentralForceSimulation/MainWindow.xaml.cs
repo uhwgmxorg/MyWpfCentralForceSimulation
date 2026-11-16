@@ -80,6 +80,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private double sunMass = 5000;
     private double earthMass = 1;
 
+    // Fester Abstand Erde-Sonne für die automatische Kreisbahn-Berechnung
+    private const double OrbitRadius = 150;
+
     // Zeitschritt (Zeit zwischen Berechnungen)
     // Angepasst an die ~60 FPS Timer-Rate (vorher 1.0 bei 20 FPS),
     // damit sich die physikalische Geschwindigkeit der Simulation nicht ändert.
@@ -214,6 +217,51 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         Output += "--- Reset ---\n";
         Output += $"Sonne: X={sunX:F0}, Y={sunY:F0}\n";
+        Output += $"Erde: X={earthX:F0}, Y={earthY:F0}\n";
+    }
+
+    /// <summary>
+    /// Button_CircularOrbit_Click
+    /// Setzt Position und V0 der Erde so, dass eine exakte Kreisbahn entsteht:
+    /// v0 = sqrt(gamma * m1 / r)
+    /// </summary>
+    /// <param name="sender"></param>
+    /// <param name="e"></param>
+    private void Button_CircularOrbit_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryParseMasses(out double parsedSunMass, out double parsedEarthMass))
+        {
+            Message = "Ungültige Masse";
+            Output += "Bitte m1 und m2 als positive Zahlen eingeben.\n";
+            return;
+        }
+
+        isRunning = false;
+        animationTimer?.Stop();
+
+        sunMass = parsedSunMass;
+        earthMass = parsedEarthMass;
+
+        // Sonne in die Mitte des Canvas setzen
+        sunX = SimulationCanvas.ActualWidth / 2;
+        sunY = SimulationCanvas.ActualHeight / 2;
+
+        // Erde in festem Radius rechts von der Sonne platzieren
+        earthX = sunX + OrbitRadius;
+        earthY = sunY;
+
+        // Kreisbahn-Geschwindigkeit berechnen: v0 = sqrt(gamma * m1 / r)
+        double v0 = Math.Sqrt(gamma * sunMass / OrbitRadius);
+        EarthV0Input = v0.ToString("0.####", CultureInfo.CurrentCulture);
+
+        ApplyTangentialVelocity(v0);
+
+        ClearTrailDots();
+        UpdatePositions();
+
+        Message = "Kreisbahn gesetzt";
+        Output += "--- Kreisbahn ---\n";
+        Output += $"r={OrbitRadius:F0}, m1={sunMass:F0}, V0={v0:F4}\n";
         Output += $"Erde: X={earthX:F0}, Y={earthY:F0}\n";
     }
 

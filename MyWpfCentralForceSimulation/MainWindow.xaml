@@ -93,6 +93,7 @@
 
         <TextBox Text="{Binding Output}" Margin="10,0,90,10" TextWrapping="Wrap" Height="70" VerticalAlignment="Bottom" 
                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"/>
+        <Button Content="Kreisbahn" ToolTip="Setzt Position und V0 fuer eine exakte Kreisbahn" ToolTipService.ShowDuration="0x7FFFFFFF" HorizontalAlignment="Right" Margin="0,0,10,135" VerticalAlignment="Bottom" Width="75" Click="Button_CircularOrbit_Click"/>
         <Button Content="Start" ToolTip="Start" ToolTipService.ShowDuration="0x7FFFFFFF" HorizontalAlignment="Right" Margin="0,0,10,110" VerticalAlignment="Bottom" Width="75" Click="Button_Start_Click"/>
         <Button Content="Stop" ToolTip="Stop" ToolTipService.ShowDuration="0x7FFFFFFF" HorizontalAlignment="Right" Margin="0,0,10,85" VerticalAlignment="Bottom" Width="75" Click="Button_Stop_Click"/>
         <Button Content="Reset" ToolTip="Reset" ToolTipService.ShowDuration="0x7FFFFFFF" HorizontalAlignment="Right" Margin="0,0,10,60" VerticalAlignment="Bottom" Width="75" Click="Button_Reset_Click"/>

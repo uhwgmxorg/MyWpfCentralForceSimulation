@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.ComponentModel;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
@@ -45,6 +46,20 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         get { return earthV0Input; }
         set { SetField(ref earthV0Input, value, nameof(EarthV0Input)); }
     }
+
+    private string sunMassInput = "5000";
+    public string SunMassInput
+    {
+        get { return sunMassInput; }
+        set { SetField(ref sunMassInput, value, nameof(SunMassInput)); }
+    }
+
+    private string earthMassInput = "1";
+    public string EarthMassInput
+    {
+        get { return earthMassInput; }
+        set { SetField(ref earthMassInput, value, nameof(EarthMassInput)); }
+    }
     #endregion
 
     #region Simulation Variables
@@ -59,6 +74,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     // Bewegungsrichtung und Geschwindigkeit
     private double earthSpeedX = 2;
     private double earthSpeedY = 1;
+
+    // Physikalische Parameter
+    private const double gamma = 1.0;
+    private double sunMass = 5000;
+    private double earthMass = 1;
 
     // Zeitschritt (Zeit zwischen Berechnungen)
     private double deltaTime = 1.0;
@@ -110,6 +130,16 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         if (!isRunning)
         {
+            if (!TryParseMasses(out double parsedSunMass, out double parsedEarthMass))
+            {
+                Message = "Ungültige Masse";
+                Output += "Bitte m1 und m2 als positive Zahlen eingeben.\n";
+                return;
+            }
+
+            sunMass = parsedSunMass;
+            earthMass = parsedEarthMass;
+
             if (!TryParseV0(out double v0))
             {
                 Message = "Ungültiger V0-Wert";
@@ -128,6 +158,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             animationTimer?.Start();
             Message = "Simulation gestartet";
             Output += "--- Simulation gestartet ---\n";
+            Output += $"m1={sunMass:F3}, m2={earthMass:F3}, gamma={gamma:F2}\n";
             Output += $"V0 gesetzt: {v0:F2} | vX={earthSpeedX:F2}, vY={earthSpeedY:F2}\n";
         }
     }
@@ -375,11 +406,22 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     /// </summary>
     private void AnimationTimer_Tick(object? sender, EventArgs e)
     {
-        // Neue Position berechnen
-        var (newX, newY) = CalculateNewPosition(earthX, earthY, earthSpeedX, earthSpeedY, deltaTime);
+        var nextState = CalculateNewPosition(
+            earthX,
+            earthY,
+            earthSpeedX,
+            earthSpeedY,
+            sunX,
+            sunY,
+            sunMass,
+            earthMass,
+            gamma,
+            deltaTime);
 
-        earthX = newX;
-        earthY = newY;
+        earthX = nextState.newX;
+        earthY = nextState.newY;
+        earthSpeedX = nextState.newSpeedX;
+        earthSpeedY = nextState.newSpeedY;
 
         UpdatePositions();
     }
@@ -418,19 +460,43 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         Output = "Positionen initialisiert:\n";
         Output += $"Sonne: X={sunX:F0}, Y={sunY:F0}\n";
         Output += $"Erde: X={earthX:F0}, Y={earthY:F0}\n";
+        Output += $"m1={SunMassInput}, m2={EarthMassInput}, gamma={gamma:F2}\n";
         Output += $"V0 Eingabe: {EarthV0Input}\n";
         Output += $"Geschwindigkeit: vX={earthSpeedX:F1}, vY={earthSpeedY:F1}\n";
         Output += $"Zeit pro Schritt: {deltaTime:F1}\n";
     }
 
-    private bool TryParseV0(out double v0)
+    private bool TryParseNumber(string input, out double value)
     {
-        if (double.TryParse(EarthV0Input, NumberStyles.Float, CultureInfo.CurrentCulture, out v0))
+        if (double.TryParse(input, NumberStyles.Float, CultureInfo.CurrentCulture, out value))
         {
             return true;
         }
 
-        return double.TryParse(EarthV0Input, NumberStyles.Float, CultureInfo.InvariantCulture, out v0);
+        return double.TryParse(input, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+    }
+
+    private bool TryParseV0(out double v0)
+    {
+        return TryParseNumber(EarthV0Input, out v0);
+    }
+
+    private bool TryParseMasses(out double parsedSunMass, out double parsedEarthMass)
+    {
+        parsedSunMass = 0;
+        parsedEarthMass = 0;
+
+        if (!TryParseNumber(SunMassInput, out parsedSunMass) || parsedSunMass <= 0)
+        {
+            return false;
+        }
+
+        if (!TryParseNumber(EarthMassInput, out parsedEarthMass) || parsedEarthMass <= 0)
+        {
+            return false;
+        }
+
+        return true;
     }
 
     private bool ApplyTangentialVelocity(double v0)
@@ -540,21 +606,44 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     /// <summary>
     /// CalculateNewPosition
-    /// Berechnet die neue Position basierend auf Geschwindigkeit und Zeit
+    /// Berechnet einen Euler-Schritt mit Newtons Gravitationsgesetz
+    /// F = gamma * (m1 * m2) / (r*r)
     /// </summary>
-    /// <param name="x">Aktuelle X-Position</param>
-    /// <param name="y">Aktuelle Y-Position</param>
-    /// <param name="speedX">Geschwindigkeit in X-Richtung</param>
-    /// <param name="speedY">Geschwindigkeit in Y-Richtung</param>
-    /// <param name="time">Zeitschritt (deltaTime)</param>
-    /// <returns>Tuple mit neuer (X, Y) Position</returns>
-    private (double newX, double newY) CalculateNewPosition(double x, double y, double speedX, double speedY, double time)
+    private (double newX, double newY, double newSpeedX, double newSpeedY) CalculateNewPosition(
+        double x,
+        double y,
+        double speedX,
+        double speedY,
+        double centerX,
+        double centerY,
+        double m1,
+        double m2,
+        double gammaValue,
+        double time)
     {
-        // Einfache lineare Bewegung: neue Position = alte Position + Geschwindigkeit * Zeit
-        double newX = x + speedX * time;
-        double newY = y + speedY * time;
+        double dx = centerX - x;
+        double dy = centerY - y;
+        double rSquared = dx * dx + dy * dy;
 
-        return (newX, newY);
+        if (rSquared < 0.0001)
+        {
+            return (x, y, speedX, speedY);
+        }
+
+        double r = Math.Sqrt(rSquared);
+        double force = gammaValue * (m1 * m2) / rSquared;
+        double acceleration = force / m2;
+
+        double ax = acceleration * (dx / r);
+        double ay = acceleration * (dy / r);
+
+        double newSpeedX = speedX + ax * time;
+        double newSpeedY = speedY + ay * time;
+
+        double newX = x + newSpeedX * time;
+        double newY = y + newSpeedY * time;
+
+        return (newX, newY, newSpeedX, newSpeedY);
     }
 
     /// <summary>

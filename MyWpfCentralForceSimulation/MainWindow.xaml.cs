@@ -81,7 +81,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private double earthMass = 1;
 
     // Zeitschritt (Zeit zwischen Berechnungen)
-    private double deltaTime = 1.0;
+    // Angepasst an die ~60 FPS Timer-Rate (vorher 1.0 bei 20 FPS),
+    // damit sich die physikalische Geschwindigkeit der Simulation nicht ändert.
+    private double deltaTime = 0.32;
 
     // Timer für automatische Animation
     private DispatcherTimer? animationTimer;
@@ -90,6 +92,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     // Frame-Counter für Output (nicht bei jedem Frame ausgeben)
     private int frameCounter = 0;
     private const int OutputEveryNFrames = 20; // Nur alle 20 Frames ausgeben
+
+    // Bahnspur-Begrenzung, um Performanceverlust bei langer Laufzeit zu vermeiden
+    private readonly Queue<Ellipse> trailDots = new();
+    private const int MaxTrailDots = 1000;
 
     // Drag & Drop für Anfangsbedingungen
     private bool isDragging;
@@ -232,6 +238,54 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void Button_Close_Click(object sender, RoutedEventArgs e)
     {
         Close();
+    }
+
+    /// <summary>
+    /// SpinUp_EarthV0_Click
+    /// </summary>
+    private void SpinUp_EarthV0_Click(object sender, RoutedEventArgs e)
+    {
+        ChangeNumericInput(ref earthV0Input, nameof(EarthV0Input), 0.1);
+    }
+
+    /// <summary>
+    /// SpinDown_EarthV0_Click
+    /// </summary>
+    private void SpinDown_EarthV0_Click(object sender, RoutedEventArgs e)
+    {
+        ChangeNumericInput(ref earthV0Input, nameof(EarthV0Input), -0.1);
+    }
+
+    /// <summary>
+    /// SpinUp_SunMass_Click
+    /// </summary>
+    private void SpinUp_SunMass_Click(object sender, RoutedEventArgs e)
+    {
+        ChangeNumericInput(ref sunMassInput, nameof(SunMassInput), 100);
+    }
+
+    /// <summary>
+    /// SpinDown_SunMass_Click
+    /// </summary>
+    private void SpinDown_SunMass_Click(object sender, RoutedEventArgs e)
+    {
+        ChangeNumericInput(ref sunMassInput, nameof(SunMassInput), -100);
+    }
+
+    /// <summary>
+    /// SpinUp_EarthMass_Click
+    /// </summary>
+    private void SpinUp_EarthMass_Click(object sender, RoutedEventArgs e)
+    {
+        ChangeNumericInput(ref earthMassInput, nameof(EarthMassInput), 0.1);
+    }
+
+    /// <summary>
+    /// SpinDown_EarthMass_Click
+    /// </summary>
+    private void SpinDown_EarthMass_Click(object sender, RoutedEventArgs e)
+    {
+        ChangeNumericInput(ref earthMassInput, nameof(EarthMassInput), -0.1);
     }
 
     #endregion
@@ -395,7 +449,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         animationTimer = new DispatcherTimer
         {
-            Interval = TimeSpan.FromMilliseconds(50) // 20 FPS (50ms pro Frame)
+            Interval = TimeSpan.FromMilliseconds(16) // ~60 FPS (16ms pro Frame)
         };
         animationTimer.Tick += AnimationTimer_Tick;
     }
@@ -466,6 +520,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         Output += $"Zeit pro Schritt: {deltaTime:F1}\n";
     }
 
+    /// <summary>
+    /// TryParseNumber
+    /// </summary>
+    /// <param name="input"></param>
+    /// <param name="value"></param>
+    /// <returns></returns>
     private bool TryParseNumber(string input, out double value)
     {
         if (double.TryParse(input, NumberStyles.Float, CultureInfo.CurrentCulture, out value))
@@ -476,11 +536,22 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         return double.TryParse(input, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
     }
 
+    /// <summary>
+    /// TryParseV0
+    /// </summary>
+    /// <param name="v0"></param>
+    /// <returns></returns>
     private bool TryParseV0(out double v0)
     {
         return TryParseNumber(EarthV0Input, out v0);
     }
 
+    /// <summary>
+    /// TryParseMasses
+    /// </summary>
+    /// <param name="parsedSunMass"></param>
+    /// <param name="parsedEarthMass"></param>
+    /// <returns></returns>
     private bool TryParseMasses(out double parsedSunMass, out double parsedEarthMass)
     {
         parsedSunMass = 0;
@@ -499,6 +570,49 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         return true;
     }
 
+    /// <summary>
+    /// ChangeNumericInput
+    /// Erhöht/verringert den aktuellen Wert eines Eingabefelds um ein Delta
+    /// und setzt die zugehörige Property, damit das Binding aktualisiert wird.
+    /// </summary>
+    /// <param name="currentField">Backing-Field der Property</param>
+    /// <param name="propertyName">Name der Property für den Setter-Aufruf</param>
+    /// <param name="delta">Schrittweite (positiv = erhöhen, negativ = verringern)</param>
+    private void ChangeNumericInput(ref string currentField, string propertyName, double delta)
+    {
+        if (!TryParseNumber(currentField, out double value))
+        {
+            value = 0;
+        }
+
+        value += delta;
+
+        if (propertyName is nameof(SunMassInput) or nameof(EarthMassInput))
+        {
+            value = Math.Max(value, 0.1);
+        }
+
+        string newValue = value.ToString("0.##", CultureInfo.CurrentCulture);
+
+        switch (propertyName)
+        {
+            case nameof(EarthV0Input):
+                EarthV0Input = newValue;
+                break;
+            case nameof(SunMassInput):
+                SunMassInput = newValue;
+                break;
+            case nameof(EarthMassInput):
+                EarthMassInput = newValue;
+                break;
+        }
+    }
+
+    /// <summary>
+    /// 
+    /// </summary>
+    /// <param name="v0"></param>
+    /// <returns></returns>
     private bool ApplyTangentialVelocity(double v0)
     {
         double dx = earthX - sunX;
@@ -577,6 +691,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         // Zum Canvas hinzufügen
         SimulationCanvas.Children.Add(dot);
+        trailDots.Enqueue(dot);
+
+        // Älteste Punkte entfernen, wenn die maximale Anzahl überschritten wird
+        while (trailDots.Count > MaxTrailDots)
+        {
+            SimulationCanvas.Children.Remove(trailDots.Dequeue());
+        }
     }
 
     /// <summary>
@@ -602,6 +723,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             SimulationCanvas.Children.Remove(dot);
         }
+
+        trailDots.Clear();
     }
 
     /// <summary>

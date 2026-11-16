@@ -31,21 +31,64 @@
 
         <StackPanel HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,63,10,0" Width="75">
             <Label Content="V0" Foreground="Black" HorizontalContentAlignment="Center" Padding="0"/>
-            <TextBox Text="{Binding EarthV0Input, UpdateSourceTrigger=PropertyChanged}"
-                     HorizontalContentAlignment="Right"
-                     ToolTip="Tangentiale Anfangsgeschwindigkeit (Pixel pro Schritt)"
-                     Margin="0,0,0,4"/>
+            <Grid Margin="0,0,0,4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="18"/>
+                </Grid.ColumnDefinitions>
+                <TextBox Grid.Column="0"
+                         Text="{Binding EarthV0Input, UpdateSourceTrigger=PropertyChanged}"
+                         HorizontalContentAlignment="Right"
+                         ToolTip="Tangentiale Anfangsgeschwindigkeit (Pixel pro Schritt)"/>
+                <StackPanel Grid.Column="1">
+                    <RepeatButton Height="11" Padding="0" Click="SpinUp_EarthV0_Click">
+                        <Path Data="M 0,4 L 4,0 L 8,4 Z" Fill="Black" Stretch="Uniform" Width="8" Height="4"/>
+                    </RepeatButton>
+                    <RepeatButton Height="11" Padding="0" Click="SpinDown_EarthV0_Click">
+                        <Path Data="M 0,0 L 4,4 L 8,0 Z" Fill="Black" Stretch="Uniform" Width="8" Height="4"/>
+                    </RepeatButton>
+                </StackPanel>
+            </Grid>
 
             <Label Content="m1 Sonne" Foreground="Black" HorizontalContentAlignment="Center" Padding="0"/>
-            <TextBox Text="{Binding SunMassInput, UpdateSourceTrigger=PropertyChanged}"
-                     HorizontalContentAlignment="Right"
-                     ToolTip="Masse der Sonne"
-                     Margin="0,0,0,4"/>
+            <Grid Margin="0,0,0,4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="18"/>
+                </Grid.ColumnDefinitions>
+                <TextBox Grid.Column="0"
+                         Text="{Binding SunMassInput, UpdateSourceTrigger=PropertyChanged}"
+                         HorizontalContentAlignment="Right"
+                         ToolTip="Masse der Sonne"/>
+                <StackPanel Grid.Column="1">
+                    <RepeatButton Height="11" Padding="0" Click="SpinUp_SunMass_Click">
+                        <Path Data="M 0,4 L 4,0 L 8,4 Z" Fill="Black" Stretch="Uniform" Width="8" Height="4"/>
+                    </RepeatButton>
+                    <RepeatButton Height="11" Padding="0" Click="SpinDown_SunMass_Click">
+                        <Path Data="M 0,0 L 4,4 L 8,0 Z" Fill="Black" Stretch="Uniform" Width="8" Height="4"/>
+                    </RepeatButton>
+                </StackPanel>
+            </Grid>
 
             <Label Content="m2 Erde" Foreground="Black" HorizontalContentAlignment="Center" Padding="0"/>
-            <TextBox Text="{Binding EarthMassInput, UpdateSourceTrigger=PropertyChanged}"
-                     HorizontalContentAlignment="Right"
-                     ToolTip="Masse der Erde"/>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="18"/>
+                </Grid.ColumnDefinitions>
+                <TextBox Grid.Column="0"
+                         Text="{Binding EarthMassInput, UpdateSourceTrigger=PropertyChanged}"
+                         HorizontalContentAlignment="Right"
+                         ToolTip="Masse der Erde"/>
+                <StackPanel Grid.Column="1">
+                    <RepeatButton Height="11" Padding="0" Click="SpinUp_EarthMass_Click">
+                        <Path Data="M 0,4 L 4,0 L 8,4 Z" Fill="Black" Stretch="Uniform" Width="8" Height="4"/>
+                    </RepeatButton>
+                    <RepeatButton Height="11" Padding="0" Click="SpinDown_EarthMass_Click">
+                        <Path Data="M 0,0 L 4,4 L 8,0 Z" Fill="Black" Stretch="Uniform" Width="8" Height="4"/>
+                    </RepeatButton>
+                </StackPanel>
+            </Grid>
         </StackPanel>
 
         <TextBox Text="{Binding Output}" Margin="10,0,90,10" TextWrapping="Wrap" Height="70" VerticalAlignment="Bottom" 

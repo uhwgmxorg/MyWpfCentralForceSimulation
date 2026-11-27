@@ -86,55 +86,55 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     #endregion
 
     #region Simulation Variables
-    // Position der Sonne
+    // Sun position
     private double sunX = 200;
     private double sunY = 200;
 
-    // Position der Erde
+    // Earth position
     private double earthX = 100;
     private double earthY = 100;
 
-    // Bewegungsrichtung und Geschwindigkeit
+    // Velocity components
     private double earthSpeedX = 2;
     private double earthSpeedY = 1;
 
-    // Physikalische Parameter
+    // Physical parameters
     private double gamma = 1.0;
     private double sunMass = 5000;
     private double earthMass = 1;
     private NCalc.Expression? forceExpression;
 
-    // Fester Abstand Erde-Sonne für die automatische Kreisbahn-Berechnung
+    // Fixed Earth-Sun distance for automatic circular-orbit setup
     private const double OrbitRadius = 150;
 
-    // Zeitschritt (Zeit zwischen Berechnungen)
-    // Wird dynamisch aus der tatsächlich vergangenen Zeit pro Frame berechnet
-    // (siehe CompositionTarget.Rendering), daher nur noch Skalierungsfaktor.
+    // Time step (time between calculations)
+    // Computed dynamically from elapsed frame time
+    // (see CompositionTarget.Rendering), therefore only a scale factor is used.
     private const double TimeScale = 20.0;
 
-    // Rendering-synchrone Animation (statt DispatcherTimer) für flüssige Bewegung
+    // Rendering-synchronized animation (instead of DispatcherTimer) for smoother motion
     private readonly Stopwatch animationStopwatch = new();
     private bool isRunning = false;
 
-    // Frame-Counter für Output (nicht bei jedem Frame ausgeben)
+    // Frame counter for output (do not log on every frame)
     private int frameCounter = 0;
-    private const int OutputEveryNFrames = 20; // Nur alle 20 Frames ausgeben
+    private const int OutputEveryNFrames = 20; // Log only every 20 frames
 
-    // Bahnspur-Begrenzung, um Performanceverlust bei langer Laufzeit zu vermeiden
+    // Trail limit to avoid performance degradation during long runs
     private readonly Queue<Ellipse> trailDots = new();
     private const int MaxTrailDots = 1000;
 
-    // Drag & Drop für Anfangsbedingungen
+    // Drag and drop for initial conditions
     private bool isDragging;
     private Ellipse? draggedBody;
     private double dragOffsetX;
     private double dragOffsetY;
 
-    // Verhindert Message-Spam bei wiederholten Formel-Auswertungsfehlern
+    // Prevent message spam on repeated formula-evaluation errors
     private bool formulaErrorShown;
     #endregion
 
-    // Referenz zur TextBox für direkten Zugriff
+    // Reference to the output TextBox for direct access
     private TextBox? outputTextBox;
 
     /// <summary>
@@ -167,15 +167,15 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
             if (!TryParseMasses(out double parsedSunMass, out double parsedEarthMass))
             {
-                Message = "Ungültige Masse";
-                Output += "Bitte m1 und m2 als positive Zahlen eingeben.\n";
+                Message = "Invalid mass";
+                Output += "Please enter m1 and m2 as positive numbers.\n";
                 return;
             }
 
             if (!TryParseGamma(out double parsedGamma))
             {
-                Message = "Ungültiges Gamma";
-                Output += "Bitte Gama als positive Zahl eingeben.\n";
+                Message = "Invalid gamma";
+                Output += "Please enter gamma as a positive number.\n";
                 return;
             }
 
@@ -185,33 +185,33 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
             if (!TryInitializeForceExpression())
             {
-                Message = "Ungültige Formel";
-                Output += "Formel F konnte nicht initialisiert werden. Beispiel: Gama*((m1*m2)/(r^2))\n";
+                Message = "Invalid formula";
+                Output += "Formula F could not be initialized. Example: Gama*((m1*m2)/(r^2))\n";
                 return;
             }
 
             if (!TryParseV0(out double v0))
             {
-                Message = "Ungültiger V0-Wert";
-                Output += "Bitte V0 als Zahl eingeben (z.B. 2.24 oder 2,24).\n";
+                Message = "Invalid V0 value";
+                Output += "Please enter V0 as a number (e.g. 2.24 or 2,24).\n";
                 return;
             }
 
             if (!ApplyTangentialVelocity(v0))
             {
-                Message = "V0 konnte nicht gesetzt werden";
-                Output += "Erde und Sonne sind zu nah beieinander für Tangentialrichtung.\n";
+                Message = "Could not set V0";
+                Output += "Earth and Sun are too close for a tangential direction.\n";
                 return;
             }
 
             isRunning = true;
             animationStopwatch.Restart();
             CompositionTarget.Rendering += CompositionTarget_Rendering;
-            Message = "Simulation gestartet";
-            Output += "--- Simulation gestartet ---\n";
+            Message = "Simulation started";
+            Output += "--- Simulation started ---\n";
             Output += $"m1={sunMass:F3}, m2={earthMass:F3}, gamma={gamma:F2}\n";
-            Output += $"Formel F: {ForceFormulaInput}\n";
-            Output += $"V0 gesetzt: {v0:F2} | vX={earthSpeedX:F2}, vY={earthSpeedY:F2}\n";
+            Output += $"Formula F: {ForceFormulaInput}\n";
+            Output += $"V0 set: {v0:F2} | vX={earthSpeedX:F2}, vY={earthSpeedY:F2}\n";
         }
     }
 
@@ -226,9 +226,37 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             isRunning = false;
             CompositionTarget.Rendering -= CompositionTarget_Rendering;
-            Message = "Simulation gestoppt";
-            Output += "--- Simulation gestoppt ---\n";
+            Message = "Simulation stopped";
+            Output += "--- Simulation stopped ---\n";
         }
+    }
+
+    /// <summary>
+    /// Button_ClearDots_Click
+    /// </summary>
+    /// <param name="sender"></param>
+    /// <param name="e"></param>
+    private void Button_ClearDots_Click(object sender, RoutedEventArgs e)
+    {
+        ClearTrailDots();
+        Message = "Trail dots cleared";
+        Output += "--- Trail dots cleared ---\n";
+    }
+
+    /// <summary>
+    /// Button_CenterEarth_Click
+    /// </summary>
+    /// <param name="sender"></param>
+    /// <param name="e"></param>
+    private void Button_CenterEarth_Click(object sender, RoutedEventArgs e)
+    {
+        earthX = SimulationCanvas.ActualWidth / 2;
+        earthY = SimulationCanvas.ActualHeight / 2;
+
+        UpdatePositions(addTrailDot: false);
+
+        Message = "Earth centered";
+        Output += "--- Earth moved to canvas center ---\n";
     }
 
     /// <summary>
@@ -242,25 +270,25 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         isRunning = false;
         CompositionTarget.Rendering -= CompositionTarget_Rendering;
 
-        Message = "Reset Positions";
+        Message = "Reset positions";
 
-        // Position der Sonne
-        // Sonne in die Mitte des Canvas setzen
+        // Sun position
+        // Place the Sun in the center of the canvas
         sunX = SimulationCanvas.ActualWidth / 2;
         sunY = SimulationCanvas.ActualHeight / 2;
 
-        // Position der Erde
+        // Earth position
         earthX = 100;
         earthY = 100;
 
-        // Startwerte für Eingaben zurücksetzen
+        // Reset default input values
         EarthV0Input = DefaultEarthV0Input;
         SunMassInput = DefaultSunMassInput;
         EarthMassInput = DefaultEarthMassInput;
         GammaInput = DefaultGammaInput;
         ForceFormulaInput = DefaultForceFormulaInput;
 
-        // Interne Simulationswerte zurücksetzen
+        // Reset internal simulation values
         TryParseMasses(out sunMass, out earthMass);
         TryParseGamma(out gamma);
         TryInitializeForceExpression();
@@ -269,19 +297,19 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             ApplyTangentialVelocity(resetV0);
         }
 
-        // Bahnpunkte löschen
+        // Clear trail dots
         ClearTrailDots();
 
         UpdatePositions();
 
         Output += "--- Reset ---\n";
-        Output += $"Sonne: X={sunX:F0}, Y={sunY:F0}\n";
-        Output += $"Erde: X={earthX:F0}, Y={earthY:F0}\n";
+        Output += $"Sun: X={sunX:F0}, Y={sunY:F0}\n";
+        Output += $"Earth: X={earthX:F0}, Y={earthY:F0}\n";
     }
 
     /// <summary>
     /// Button_CircularOrbit_Click
-    /// Setzt Position und V0 der Erde so, dass eine exakte Kreisbahn entsteht:
+    /// Sets Earth position and V0 so an exact circular orbit is created:
     /// v0 = sqrt(gamma * m1 / r)
     /// </summary>
     /// <param name="sender"></param>
@@ -290,15 +318,15 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         if (!TryParseMasses(out double parsedSunMass, out double parsedEarthMass))
         {
-            Message = "Ungültige Masse";
-            Output += "Bitte m1 und m2 als positive Zahlen eingeben.\n";
+            Message = "Invalid mass";
+            Output += "Please enter m1 and m2 as positive numbers.\n";
             return;
         }
 
         if (!TryParseGamma(out double parsedGamma))
         {
-            Message = "Ungültiges Gamma";
-            Output += "Bitte Gama als positive Zahl eingeben.\n";
+            Message = "Invalid gamma";
+            Output += "Please enter gamma as a positive number.\n";
             return;
         }
 
@@ -311,20 +339,20 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         if (!TryInitializeForceExpression())
         {
-            Message = "Ungültige Formel";
-            Output += "Formel F konnte nicht initialisiert werden. Beispiel: Gama*((m1*m2)/(r^2))\n";
+            Message = "Invalid formula";
+            Output += "Formula F could not be initialized. Example: Gama*((m1*m2)/(r^2))\n";
             return;
         }
 
-        // Sonne in die Mitte des Canvas setzen
+        // Place the Sun in the center of the canvas
         sunX = SimulationCanvas.ActualWidth / 2;
         sunY = SimulationCanvas.ActualHeight / 2;
 
-        // Erde in festem Radius rechts von der Sonne platzieren
+        // Place Earth at a fixed radius to the right of the Sun
         earthX = sunX + OrbitRadius;
         earthY = sunY;
 
-        // Kreisbahn-Geschwindigkeit berechnen: v0 = sqrt(gamma * m1 / r)
+        // Calculate circular-orbit speed: v0 = sqrt(gamma * m1 / r)
         double v0 = Math.Sqrt(gamma * sunMass / OrbitRadius);
         EarthV0Input = v0.ToString("0.####", CultureInfo.CurrentCulture);
 
@@ -333,10 +361,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         ClearTrailDots();
         UpdatePositions();
 
-        Message = "Kreisbahn gesetzt";
-        Output += "--- Kreisbahn ---\n";
+        Message = "Circular orbit set";
+        Output += "--- Circular orbit ---\n";
         Output += $"r={OrbitRadius:F0}, m1={sunMass:F0}, V0={v0:F4}\n";
-        Output += $"Erde: X={earthX:F0}, Y={earthY:F0}\n";
+        Output += $"Earth: X={earthX:F0}, Y={earthY:F0}\n";
     }
 
     /// <summary>
@@ -447,13 +475,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         Message = "Welcome to MyWpfCentralForceSimulation";
 
-        // Anfangspositionen setzen
+        // Set initial positions
         InitializePositions();
     }
 
     /// <summary>
     /// Lable_Message_MouseDown
-    /// Clear Message
+    /// Clear message
     /// </summary>
     /// <param name="sender"></param>
     /// <param name="e"></param>
@@ -464,7 +492,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     /// <summary>
     /// Body_MouseLeftButtonDown
-    /// Startet das Ziehen von Sonne oder Erde
+    /// Starts dragging Sun or Earth
     /// </summary>
     private void Body_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
@@ -477,7 +505,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             isRunning = false;
             CompositionTarget.Rendering -= CompositionTarget_Rendering;
-            Output += "--- Simulation gestoppt (Objekt wird verschoben) ---\n";
+            Output += "--- Simulation stopped (object is being moved) ---\n";
         }
 
         Point mousePos = e.GetPosition(SimulationCanvas);
@@ -495,7 +523,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     /// <summary>
     /// Body_MouseMove
-    /// Aktualisiert Position während des Ziehens
+    /// Updates position while dragging
     /// </summary>
     private void Body_MouseMove(object sender, MouseEventArgs e)
     {
@@ -530,7 +558,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     /// <summary>
     /// Body_MouseLeftButtonUp
-    /// Beendet das Ziehen
+    /// Ends dragging
     /// </summary>
     private void Body_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
@@ -541,15 +569,15 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         draggedBody.ReleaseMouseCapture();
 
-        string bodyName = draggedBody == Sun ? "Sonne" : "Erde";
+        string bodyName = draggedBody == Sun ? "Sun" : "Earth";
         double x = draggedBody == Sun ? sunX : earthX;
         double y = draggedBody == Sun ? sunY : earthY;
 
         draggedBody = null;
         isDragging = false;
 
-        Message = $"{bodyName} positioniert";
-        Output += $"{bodyName} gesetzt auf X={x:F0}, Y={y:F0}\n";
+        Message = $"{bodyName} positioned";
+        Output += $"{bodyName} set to X={x:F0}, Y={y:F0}\n";
         e.Handled = true;
     }
 
@@ -561,11 +589,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     /// <summary>
     /// FindOutputTextBox
-    /// Findet die Output-TextBox im Visual Tree
+    /// Finds the output TextBox in the visual tree
     /// </summary>
     private void FindOutputTextBox()
     {
-        // Suche alle TextBoxen im Grid
+        // Search all TextBoxes in the grid
         if (Content is Grid grid)
         {
             foreach (var child in grid.Children)
@@ -581,17 +609,17 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     /// <summary>
     /// CompositionTarget_Rendering
-    /// Wird synchron zum Bildschirm-Rendering (VSync) für jeden Frame aufgerufen.
-    /// Dadurch läuft die Animation deutlich flüssiger als mit einem DispatcherTimer,
-    /// der nur mit Background-Priorität tickt.
+    /// Called once per frame in sync with screen rendering (VSync).
+    /// This makes animation smoother than using DispatcherTimer
+    /// that only ticks with Background priority.
     /// </summary>
     private void CompositionTarget_Rendering(object? sender, EventArgs e)
     {
         double elapsedSeconds = animationStopwatch.Elapsed.TotalSeconds;
         animationStopwatch.Restart();
 
-        // Sehr große Zeitsprünge (z.B. nach Fenster-Minimieren) begrenzen,
-        // damit die Simulation nicht "springt".
+        // Limit very large time jumps (e.g. after window minimize)
+        // so the simulation does not "jump".
         elapsedSeconds = Math.Min(elapsedSeconds, 0.1);
 
         double step = elapsedSeconds * TimeScale;
@@ -618,7 +646,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     /// <summary>
     /// ScrollOutputToEnd
-    /// Scrollt die TextBox automatisch nach unten
+    /// Automatically scrolls the TextBox to the bottom
     /// </summary>
     private void ScrollOutputToEnd()
     {
@@ -633,29 +661,29 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     /// <summary>
     /// InitializePositions
-    /// Setzt die Anfangspositionen von Sonne und Erde
+    /// Sets initial positions of Sun and Earth
     /// </summary>
     private void InitializePositions()
     {
-        // Sonne in die Mitte
+        // Sun in the center
         sunX = SimulationCanvas.ActualWidth / 2;
         sunY = SimulationCanvas.ActualHeight / 2;
 
-        // Erde links oben
+        // Earth in the top-left area
         earthX = 100;
         earthY = 100;
 
         UpdatePositions();
 
-        Output = "Positionen initialisiert:\n";
-        Output += $"Sonne: X={sunX:F0}, Y={sunY:F0}\n";
-        Output += $"Erde: X={earthX:F0}, Y={earthY:F0}\n";
+        Output = "Initial positions set:\n";
+        Output += $"Sun: X={sunX:F0}, Y={sunY:F0}\n";
+        Output += $"Earth: X={earthX:F0}, Y={earthY:F0}\n";
         Output += $"m1={SunMassInput}, m2={EarthMassInput}, gamma={gamma:F2}\n";
-        Output += $"Gama Eingabe: {GammaInput}\n";
-        Output += $"Formel F: {ForceFormulaInput}\n";
-        Output += $"V0 Eingabe: {EarthV0Input}\n";
+        Output += $"Gamma input: {GammaInput}\n";
+        Output += $"Formula F: {ForceFormulaInput}\n";
+        Output += $"V0 input: {EarthV0Input}\n";
         Output += $"Geschwindigkeit: vX={earthSpeedX:F1}, vY={earthSpeedY:F1}\n";
-        Output += $"Zeitskalierung: {TimeScale:F1}\n";
+        Output += $"Time scale: {TimeScale:F1}\n";
     }
 
     /// <summary>
@@ -721,12 +749,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     /// <summary>
     /// ChangeNumericInput
-    /// Erhöht/verringert den aktuellen Wert eines Eingabefelds um ein Delta
-    /// und setzt die zugehörige Property, damit das Binding aktualisiert wird.
+    /// Increases/decreases current value of an input field by delta
+    /// and sets the related property so binding updates.
     /// </summary>
-    /// <param name="currentField">Backing-Field der Property</param>
-    /// <param name="propertyName">Name der Property für den Setter-Aufruf</param>
-    /// <param name="delta">Schrittweite (positiv = erhöhen, negativ = verringern)</param>
+    /// <param name="currentField">Backing field of the property</param>
+    /// <param name="propertyName">Property name for setter dispatch</param>
+    /// <param name="delta">Step size (positive = increase, negative = decrease)</param>
     private void ChangeNumericInput(ref string currentField, string propertyName, double delta)
     {
         if (!TryParseNumber(currentField, out double value))
@@ -791,7 +819,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     /// <summary>
     /// TryInitializeForceExpression
-    /// Initialisiert die NCalc-Expression aus dem Formelfeld.
+    /// Initializes the NCalc expression from the formula field.
     /// </summary>
     private bool TryInitializeForceExpression()
     {
@@ -804,7 +832,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
         catch (Exception ex)
         {
-            ReportFormulaErrorInMessage($"Parserfehler in Formel F: {NormalizeErrorText(ex.Message)}");
+            ReportFormulaErrorInMessage($"Parser error in formula F: {NormalizeErrorText(ex.Message)}");
             forceExpression = null;
             return false;
         }
@@ -812,8 +840,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     /// <summary>
     /// TryEvaluateForce
-    /// Berechnet F aus der vorbereiteten NCalc-Expression.
-    /// Unterstützte Variablen: Gama/gamma/G, m1, m2, r
+    /// Evaluates F from the prepared NCalc expression.
+    /// Supported variables: Gama/gamma/G, m1, m2, r
     /// </summary>
     private bool TryEvaluateForce(double m1, double m2, double r, out double force)
     {
@@ -839,7 +867,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
             if (double.IsNaN(parsed) || double.IsInfinity(parsed))
             {
-                ReportFormulaErrorInMessage("Formel F liefert keinen gültigen Zahlenwert");
+                ReportFormulaErrorInMessage("Formula F returned an invalid numeric value");
                 return false;
             }
 
@@ -848,7 +876,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
         catch (Exception ex)
         {
-            ReportFormulaErrorInMessage($"Parserfehler beim Auswerten von Formel F: {NormalizeErrorText(ex.Message)}");
+            ReportFormulaErrorInMessage($"Parser error while evaluating formula F: {NormalizeErrorText(ex.Message)}");
             return false;
         }
     }
@@ -874,7 +902,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     /// <summary>
     /// ReportFormulaErrorInMessage
-    /// Zeigt Parser-/Formelfehler einmalig im Message-Bereich an.
+    /// Shows parser/formula errors once in the message area.
     /// </summary>
     /// <param name="text"></param>
     private void ReportFormulaErrorInMessage(string text)
@@ -890,7 +918,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     /// <summary>
     /// NormalizeFormula
-    /// Wandelt '^2' in eine Multiplikation um, damit Formeln wie r^2 funktionieren.
+    /// Converts '^2' into multiplication so formulas like r^2 work.
     /// </summary>
     private static string NormalizeFormula(string formula)
     {
@@ -907,25 +935,25 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     /// <summary>
     /// UpdatePositions
-    /// Aktualisiert die visuellen Positionen im Canvas
+    /// Updates visual positions on the canvas
     /// </summary>
     private void UpdatePositions(bool addTrailDot = true)
     {
-        // Sonne positionieren (Mittelpunkt des Kreises)
+        // Position Sun (center of the circle)
         Canvas.SetLeft(Sun, sunX - Sun.Width / 2);
         Canvas.SetTop(Sun, sunY - Sun.Height / 2);
 
-        // Erde positionieren (Mittelpunkt des Kreises)
+        // Position Earth (center of the circle)
         Canvas.SetLeft(Earth, earthX - Earth.Width / 2);
         Canvas.SetTop(Earth, earthY - Earth.Height / 2);
 
-        // Bahnpunkt setzen (kleiner Dot an der aktuellen Position)
+        // Add trail point (small dot at current position)
         if (addTrailDot)
         {
             AddTrailDot(earthX, earthY);
         }
 
-        // Nur alle N Frames ausgeben, um Performance zu sparen
+        // Log only every N frames to reduce overhead
         if (isRunning)
         {
             frameCounter++;
@@ -937,19 +965,19 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
         else
         {
-            Output += $"Update: Erde bei X={earthX:F0}, Y={earthY:F0}\n";
+            Output += $"Update: Earth at X={earthX:F0}, Y={earthY:F0}\n";
         }
     }
 
     /// <summary>
     /// AddTrailDot
-    /// Fügt einen kleinen Punkt zur Bahnspur hinzu
+    /// Adds a small dot to the orbit trail
     /// </summary>
-    /// <param name="x">X-Position der Erde</param>
-    /// <param name="y">Y-Position der Erde</param>
+    /// <param name="x">Earth X position</param>
+    /// <param name="y">Earth Y position</param>
     private void AddTrailDot(double x, double y)
     {
-        // Kleiner Punkt (2x2 Pixel)
+        // Small point (2x2 pixels)
         Ellipse dot = new Ellipse
         {
             Width = 2,
@@ -958,15 +986,15 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             Opacity = 0.6
         };
 
-        // Position auf dem Canvas setzen (zentriert auf der Erde-Position)
+        // Set position on canvas (centered on Earth position)
         Canvas.SetLeft(dot, x - dot.Width / 2);
         Canvas.SetTop(dot, y - dot.Height / 2);
 
-        // Zum Canvas hinzufügen
+        // Add to canvas
         SimulationCanvas.Children.Add(dot);
         trailDots.Enqueue(dot);
 
-        // Älteste Punkte entfernen, wenn die maximale Anzahl überschritten wird
+        // Remove oldest points if max count is exceeded
         while (trailDots.Count > MaxTrailDots)
         {
             SimulationCanvas.Children.Remove(trailDots.Dequeue());
@@ -975,23 +1003,23 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     /// <summary>
     /// ClearTrailDots
-    /// Löscht alle Bahnpunkte vom Canvas (außer Sonne und Erde)
+    /// Removes all trail points from the canvas (except Sun and Earth)
     /// </summary>
     private void ClearTrailDots()
     {
-        // Liste der zu entfernenden Elemente erstellen
+        // Build list of elements to remove
         var dotsToRemove = new List<UIElement>();
 
         foreach (UIElement child in SimulationCanvas.Children)
         {
-            // Nur Ellipsen löschen, die nicht Sonne oder Erde sind
+            // Remove only ellipses that are not Sun or Earth
             if (child is Ellipse ellipse && ellipse != Sun && ellipse != Earth)
             {
                 dotsToRemove.Add(ellipse);
             }
         }
 
-        // Alle gesammelten Punkte entfernen
+        // Remove all collected points
         foreach (var dot in dotsToRemove)
         {
             SimulationCanvas.Children.Remove(dot);
@@ -1002,7 +1030,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     /// <summary>
     /// CalculateNewPosition
-    /// Berechnet einen Euler-Schritt mit Newtons Gravitationsgesetz
+    /// Calculates one Euler step using Newtonian gravitation
     /// F = gamma * (m1 * m2) / (r*r)
     /// </summary>
     private (double newX, double newY, double newSpeedX, double newSpeedY) CalculateNewPosition(

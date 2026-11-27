@@ -102,6 +102,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private double gamma = 1.0;
     private double sunMass = 5000;
     private double earthMass = 1;
+    private NCalc.Expression? forceExpression;
 
     // Fester Abstand Erde-Sonne für die automatische Kreisbahn-Berechnung
     private const double OrbitRadius = 150;
@@ -128,6 +129,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private Ellipse? draggedBody;
     private double dragOffsetX;
     private double dragOffsetY;
+
+    // Verhindert Message-Spam bei wiederholten Formel-Auswertungsfehlern
+    private bool formulaErrorShown;
     #endregion
 
     // Referenz zur TextBox für direkten Zugriff
@@ -159,6 +163,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         if (!isRunning)
         {
+            formulaErrorShown = false;
+
             if (!TryParseMasses(out double parsedSunMass, out double parsedEarthMass))
             {
                 Message = "Ungültige Masse";
@@ -176,6 +182,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             sunMass = parsedSunMass;
             earthMass = parsedEarthMass;
             gamma = parsedGamma;
+
+            if (!TryInitializeForceExpression())
+            {
+                Message = "Ungültige Formel";
+                Output += "Formel F konnte nicht initialisiert werden. Beispiel: Gama*((m1*m2)/(r^2))\n";
+                return;
+            }
 
             if (!TryParseV0(out double v0))
             {
@@ -197,6 +210,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             Message = "Simulation gestartet";
             Output += "--- Simulation gestartet ---\n";
             Output += $"m1={sunMass:F3}, m2={earthMass:F3}, gamma={gamma:F2}\n";
+            Output += $"Formel F: {ForceFormulaInput}\n";
             Output += $"V0 gesetzt: {v0:F2} | vX={earthSpeedX:F2}, vY={earthSpeedY:F2}\n";
         }
     }
@@ -249,6 +263,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         // Interne Simulationswerte zurücksetzen
         TryParseMasses(out sunMass, out earthMass);
         TryParseGamma(out gamma);
+        TryInitializeForceExpression();
         if (TryParseV0(out double resetV0))
         {
             ApplyTangentialVelocity(resetV0);
@@ -293,6 +308,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         sunMass = parsedSunMass;
         earthMass = parsedEarthMass;
         gamma = parsedGamma;
+
+        if (!TryInitializeForceExpression())
+        {
+            Message = "Ungültige Formel";
+            Output += "Formel F konnte nicht initialisiert werden. Beispiel: Gama*((m1*m2)/(r^2))\n";
+            return;
+        }
 
         // Sonne in die Mitte des Canvas setzen
         sunX = SimulationCanvas.ActualWidth / 2;
@@ -768,47 +790,102 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     }
 
     /// <summary>
+    /// TryInitializeForceExpression
+    /// Initialisiert die NCalc-Expression aus dem Formelfeld.
+    /// </summary>
+    private bool TryInitializeForceExpression()
+    {
+        try
+        {
+            string formula = NormalizeFormula(ForceFormulaInput);
+            forceExpression = new NCalc.Expression(formula);
+            formulaErrorShown = false;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            ReportFormulaErrorInMessage($"Parserfehler in Formel F: {NormalizeErrorText(ex.Message)}");
+            forceExpression = null;
+            return false;
+        }
+    }
+
+    /// <summary>
     /// TryEvaluateForce
-    /// Berechnet F aus der aktuell eingegebenen Formel mittels NCalc.
+    /// Berechnet F aus der vorbereiteten NCalc-Expression.
     /// Unterstützte Variablen: Gama/gamma/G, m1, m2, r
     /// </summary>
     private bool TryEvaluateForce(double m1, double m2, double r, out double force)
     {
         force = 0;
 
-        if (r <= 0)
+        if (r <= 0 || forceExpression is null)
         {
             return false;
         }
 
         try
         {
-            string formula = NormalizeFormula(ForceFormulaInput);
-            NCalc.Expression expression = new(formula);
+            forceExpression.Parameters["m1"] = m1;
+            forceExpression.Parameters["m2"] = m2;
+            forceExpression.Parameters["r"] = r;
+            forceExpression.Parameters["Gama"] = gamma;
+            forceExpression.Parameters["Gamma"] = gamma;
+            forceExpression.Parameters["gamma"] = gamma;
+            forceExpression.Parameters["G"] = gamma;
 
-            expression.Parameters["m1"] = m1;
-            expression.Parameters["m2"] = m2;
-            expression.Parameters["r"] = r;
-            expression.Parameters["Gama"] = gamma;
-            expression.Parameters["Gamma"] = gamma;
-            expression.Parameters["gamma"] = gamma;
-            expression.Parameters["G"] = gamma;
-
-            object? result = expression.Evaluate();
+            object? result = forceExpression.Evaluate();
             double parsed = Convert.ToDouble(result, CultureInfo.InvariantCulture);
 
             if (double.IsNaN(parsed) || double.IsInfinity(parsed))
             {
+                ReportFormulaErrorInMessage("Formel F liefert keinen gültigen Zahlenwert");
                 return false;
             }
 
             force = parsed;
             return true;
         }
-        catch
+        catch (Exception ex)
         {
+            ReportFormulaErrorInMessage($"Parserfehler beim Auswerten von Formel F: {NormalizeErrorText(ex.Message)}");
             return false;
         }
+    }
+
+    /// <summary>
+    /// NormalizeErrorText
+    /// Macht Fehltexte einzeilig für die Anzeige im Message-Label.
+    /// </summary>
+    /// <param name="text"></param>
+    /// <returns></returns>
+    private static string NormalizeErrorText(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return "Unbekannter Fehler";
+        }
+
+        return text
+            .Replace("\r", " ")
+            .Replace("\n", " ")
+            .Trim();
+    }
+
+    /// <summary>
+    /// ReportFormulaErrorInMessage
+    /// Zeigt Parser-/Formelfehler einmalig im Message-Bereich an.
+    /// </summary>
+    /// <param name="text"></param>
+    private void ReportFormulaErrorInMessage(string text)
+    {
+        if (formulaErrorShown)
+        {
+            return;
+        }
+
+        formulaErrorShown = true;
+        Message = text;
     }
 
     /// <summary>
@@ -952,7 +1029,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         double r = Math.Sqrt(rSquared);
         if (!TryEvaluateForce(m1, m2, r, out double force))
         {
-            force = gammaValue * (m1 * m2) / rSquared;
+            return (x, y, speedX, speedY);
         }
 
         double acceleration = force / m2;

@@ -6,7 +6,7 @@
         xmlns:local="clr-namespace:MyWpfCentralForceSimulation"
         mc:Ignorable="d"
         Loaded="Window_Loaded"
-        Title="MyWpfCentralForceSimulation" Height="488" Width="950">
+        Title="MyWpfCentralForceSimulation" Height="540" Width="950">
     <Grid>
         <Rectangle Fill="#FF5D5D5D" Height="48" Stroke="Black" VerticalAlignment="Top" Margin="10,10,9.6,0" Grid.ColumnSpan="2"/>
         <Label Content="Messages click to clear" HorizontalContentAlignment="Center" VerticalAlignment="Top" Margin="32,19,34,0" FontSize="14.667" FontWeight="Bold" FontFamily="Segoe WP Black" Opacity="0.4" Height="29"/>
@@ -30,7 +30,7 @@
         </Canvas>
 
         <StackPanel HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,63,10,0" Width="165">
-            <Label Content="V0" Foreground="Black" HorizontalContentAlignment="Center" Padding="0"/>
+            <Label Content="V0" Foreground="Black" HorizontalContentAlignment="Left" Padding="0"/>
             <Grid Margin="0,0,0,4">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -50,7 +50,7 @@
                 </StackPanel>
             </Grid>
 
-            <Label Content="m1 Sonne" Foreground="Black" HorizontalContentAlignment="Center" Padding="0"/>
+            <Label Content="m1 Sonne" Foreground="Black" HorizontalContentAlignment="Left" Padding="0"/>
             <Grid Margin="0,0,0,4">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -70,7 +70,7 @@
                 </StackPanel>
             </Grid>
 
-            <Label Content="m2 Erde" Foreground="Black" HorizontalContentAlignment="Center" Padding="0"/>
+            <Label Content="m2 Erde" Foreground="Black" HorizontalContentAlignment="Left" Padding="0"/>
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -90,7 +90,7 @@
                 </StackPanel>
             </Grid>
 
-            <Label Content="Gama" Foreground="Black" HorizontalContentAlignment="Center" Padding="0" Margin="0,4,0,0"/>
+            <Label Content="Gama" Foreground="Black" HorizontalContentAlignment="Left" Padding="0" Margin="0,4,0,0"/>
             <Grid Margin="0,0,0,4">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -110,7 +110,7 @@
                 </StackPanel>
             </Grid>
 
-            <Label Content="Formel F" Foreground="Black" HorizontalContentAlignment="Center" Padding="0" Margin="0,4,0,0"/>
+            <Label Content="Formel F" Foreground="Black" HorizontalContentAlignment="Left" Padding="0" Margin="0,4,0,0"/>
             <TextBox Text="{Binding ForceFormulaInput, UpdateSourceTrigger=PropertyChanged}"
                      HorizontalContentAlignment="Left"
                      ToolTip="Gravitationsformel, z.B. Gama*((m1*m2)/(r^2))"/>

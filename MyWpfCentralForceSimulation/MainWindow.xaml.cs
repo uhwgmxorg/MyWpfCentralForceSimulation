@@ -12,6 +12,9 @@ using System.Windows.Navigation;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using System.Globalization;
+using NCalc;
+using System.Text.RegularExpressions;
+
 
 namespace MyWpfCentralForceSimulation;
 

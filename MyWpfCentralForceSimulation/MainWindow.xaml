@@ -6,14 +6,14 @@
         xmlns:local="clr-namespace:MyWpfCentralForceSimulation"
         mc:Ignorable="d"
         Loaded="Window_Loaded"
-        Title="MyWpfCentralForceSimulation" Height="488" Width="800">
+        Title="MyWpfCentralForceSimulation" Height="488" Width="950">
     <Grid>
         <Rectangle Fill="#FF5D5D5D" Height="48" Stroke="Black" VerticalAlignment="Top" Margin="10,10,9.6,0" Grid.ColumnSpan="2"/>
         <Label Content="Messages click to clear" HorizontalContentAlignment="Center" VerticalAlignment="Top" Margin="32,19,34,0" FontSize="14.667" FontWeight="Bold" FontFamily="Segoe WP Black" Opacity="0.4" Height="29"/>
         <Label Content="{Binding Message}" ToolTip="Click to clear" VerticalAlignment="Top" Margin="20,19,21,0" Height="29" Background="#FF7A7A7A" MouseDown="Lable_Message_MouseDown" Opacity="0.745" FontWeight="Bold"/>
 
         <!-- Simulation Canvas -->
-        <Canvas x:Name="SimulationCanvas" Background="Black" Margin="10,63,90,85" ClipToBounds="True">
+        <Canvas x:Name="SimulationCanvas" Background="Black" Margin="10,63,180,85" ClipToBounds="True">
             <!-- Sonne (gelb, in der Mitte) -->
             <Ellipse x:Name="Sun" Fill="Yellow" Width="40" Height="40" Stroke="Orange" StrokeThickness="2"
                      Cursor="Hand"
@@ -29,7 +29,7 @@
                      MouseLeftButtonUp="Body_MouseLeftButtonUp"/>
         </Canvas>
 
-        <StackPanel HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,63,10,0" Width="75">
+        <StackPanel HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,63,10,0" Width="165">
             <Label Content="V0" Foreground="Black" HorizontalContentAlignment="Center" Padding="0"/>
             <Grid Margin="0,0,0,4">
                 <Grid.ColumnDefinitions>
@@ -89,15 +89,40 @@
                     </RepeatButton>
                 </StackPanel>
             </Grid>
+
+            <Label Content="Gama" Foreground="Black" HorizontalContentAlignment="Center" Padding="0" Margin="0,4,0,0"/>
+            <Grid Margin="0,0,0,4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="18"/>
+                </Grid.ColumnDefinitions>
+                <TextBox Grid.Column="0"
+                         Text="{Binding GammaInput, UpdateSourceTrigger=PropertyChanged}"
+                         HorizontalContentAlignment="Right"
+                         ToolTip="Gravitationskonstante Gamma"/>
+                <StackPanel Grid.Column="1">
+                    <RepeatButton Height="11" Padding="0" Click="SpinUp_Gamma_Click">
+                        <Path Data="M 0,4 L 4,0 L 8,4 Z" Fill="Black" Stretch="Uniform" Width="8" Height="4"/>
+                    </RepeatButton>
+                    <RepeatButton Height="11" Padding="0" Click="SpinDown_Gamma_Click">
+                        <Path Data="M 0,0 L 4,4 L 8,0 Z" Fill="Black" Stretch="Uniform" Width="8" Height="4"/>
+                    </RepeatButton>
+                </StackPanel>
+            </Grid>
+
+            <Label Content="Formel F" Foreground="Black" HorizontalContentAlignment="Center" Padding="0" Margin="0,4,0,0"/>
+            <TextBox Text="{Binding ForceFormulaInput, UpdateSourceTrigger=PropertyChanged}"
+                     HorizontalContentAlignment="Left"
+                     ToolTip="Gravitationsformel, z.B. Gama*((m1*m2)/(r^2))"/>
         </StackPanel>
 
-        <TextBox Text="{Binding Output}" Margin="10,0,90,10" TextWrapping="Wrap" Height="70" VerticalAlignment="Bottom" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"/>
+        <TextBox Text="{Binding Output}" Margin="10,0,180,10" TextWrapping="Wrap" Height="70" VerticalAlignment="Bottom" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"/>
         
-        <Button Content="Kreisbahn" ToolTip="Setzt Position und V0 fuer eine exakte Kreisbahn" ToolTipService.ShowDuration="0x7FFFFFFF" HorizontalAlignment="Right" Margin="0,0,10,135" VerticalAlignment="Bottom" Width="75" Click="Button_CircularOrbit_Click"/>
-        <Button Content="Start" ToolTip="Start" ToolTipService.ShowDuration="0x7FFFFFFF" HorizontalAlignment="Right" Margin="0,0,10,110" VerticalAlignment="Bottom" Width="75" Click="Button_Start_Click"/>
-        <Button Content="Stop" ToolTip="Stop" ToolTipService.ShowDuration="0x7FFFFFFF" HorizontalAlignment="Right" Margin="0,0,10,85" VerticalAlignment="Bottom" Width="75" Click="Button_Stop_Click"/>
-        <Button Content="Reset" ToolTip="Reset" ToolTipService.ShowDuration="0x7FFFFFFF" HorizontalAlignment="Right" Margin="0,0,10,60" VerticalAlignment="Bottom" Width="75" Click="Button_Reset_Click"/>
-        <Button Content="Clear" ToolTip="Clear the Output" ToolTipService.ShowDuration="0x7FFFFFFF" HorizontalAlignment="Right" Margin="0,0,10,35" VerticalAlignment="Bottom" Width="75" Click="Button_Clear_Click"/>
-        <Button Content="Close" ToolTip="Close MyWpfCoreAttributApp" ToolTipService.ShowDuration="0x7FFFFFFF" HorizontalAlignment="Right" Margin="0,0,10,10" VerticalAlignment="Bottom" Width="75" Click="Button_Close_Click"/>
+        <Button Content="Kreisbahn" ToolTip="Setzt Position und V0 fuer eine exakte Kreisbahn" ToolTipService.ShowDuration="0x7FFFFFFF" HorizontalAlignment="Right" Margin="0,0,10,135" VerticalAlignment="Bottom" Width="125" Click="Button_CircularOrbit_Click"/>
+        <Button Content="Start" ToolTip="Start" ToolTipService.ShowDuration="0x7FFFFFFF" HorizontalAlignment="Right" Margin="0,0,10,110" VerticalAlignment="Bottom" Width="125" Click="Button_Start_Click"/>
+        <Button Content="Stop" ToolTip="Stop" ToolTipService.ShowDuration="0x7FFFFFFF" HorizontalAlignment="Right" Margin="0,0,10,85" VerticalAlignment="Bottom" Width="125" Click="Button_Stop_Click"/>
+        <Button Content="Reset" ToolTip="Reset" ToolTipService.ShowDuration="0x7FFFFFFF" HorizontalAlignment="Right" Margin="0,0,10,60" VerticalAlignment="Bottom" Width="125" Click="Button_Reset_Click"/>
+        <Button Content="Clear" ToolTip="Clear the Output" ToolTipService.ShowDuration="0x7FFFFFFF" HorizontalAlignment="Right" Margin="0,0,10,35" VerticalAlignment="Bottom" Width="125" Click="Button_Clear_Click"/>
+        <Button Content="Close" ToolTip="Close MyWpfCoreAttributApp" ToolTipService.ShowDuration="0x7FFFFFFF" HorizontalAlignment="Right" Margin="0,0,10,10" VerticalAlignment="Bottom" Width="125" Click="Button_Close_Click"/>
     </Grid>
 </Window>

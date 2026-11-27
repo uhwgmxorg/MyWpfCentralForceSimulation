@@ -28,6 +28,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private const string DefaultEarthV0Input = "2.24";
     private const string DefaultSunMassInput = "5000";
     private const string DefaultEarthMassInput = "1";
+    private const string DefaultGammaInput = "1";
+    private const string DefaultForceFormulaInput = "Gama*((m1*m2)/(r^2))";
 
     #region INotify Changed Properties  
     private string message = string.Empty;
@@ -67,6 +69,20 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         get { return earthMassInput; }
         set { SetField(ref earthMassInput, value, nameof(EarthMassInput)); }
     }
+
+    private string gammaInput = DefaultGammaInput;
+    public string GammaInput
+    {
+        get { return gammaInput; }
+        set { SetField(ref gammaInput, value, nameof(GammaInput)); }
+    }
+
+    private string forceFormulaInput = DefaultForceFormulaInput;
+    public string ForceFormulaInput
+    {
+        get { return forceFormulaInput; }
+        set { SetField(ref forceFormulaInput, value, nameof(ForceFormulaInput)); }
+    }
     #endregion
 
     #region Simulation Variables
@@ -83,7 +99,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private double earthSpeedY = 1;
 
     // Physikalische Parameter
-    private const double gamma = 1.0;
+    private double gamma = 1.0;
     private double sunMass = 5000;
     private double earthMass = 1;
 
@@ -150,8 +166,16 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 return;
             }
 
+            if (!TryParseGamma(out double parsedGamma))
+            {
+                Message = "Ungültiges Gamma";
+                Output += "Bitte Gama als positive Zahl eingeben.\n";
+                return;
+            }
+
             sunMass = parsedSunMass;
             earthMass = parsedEarthMass;
+            gamma = parsedGamma;
 
             if (!TryParseV0(out double v0))
             {
@@ -219,9 +243,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         EarthV0Input = DefaultEarthV0Input;
         SunMassInput = DefaultSunMassInput;
         EarthMassInput = DefaultEarthMassInput;
+        GammaInput = DefaultGammaInput;
+        ForceFormulaInput = DefaultForceFormulaInput;
 
         // Interne Simulationswerte zurücksetzen
         TryParseMasses(out sunMass, out earthMass);
+        TryParseGamma(out gamma);
         if (TryParseV0(out double resetV0))
         {
             ApplyTangentialVelocity(resetV0);
@@ -253,11 +280,19 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             return;
         }
 
+        if (!TryParseGamma(out double parsedGamma))
+        {
+            Message = "Ungültiges Gamma";
+            Output += "Bitte Gama als positive Zahl eingeben.\n";
+            return;
+        }
+
         isRunning = false;
         CompositionTarget.Rendering -= CompositionTarget_Rendering;
 
         sunMass = parsedSunMass;
         earthMass = parsedEarthMass;
+        gamma = parsedGamma;
 
         // Sonne in die Mitte des Canvas setzen
         sunX = SimulationCanvas.ActualWidth / 2;
@@ -351,6 +386,22 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void SpinDown_EarthMass_Click(object sender, RoutedEventArgs e)
     {
         ChangeNumericInput(ref earthMassInput, nameof(EarthMassInput), -0.1);
+    }
+
+    /// <summary>
+    /// SpinUp_Gamma_Click
+    /// </summary>
+    private void SpinUp_Gamma_Click(object sender, RoutedEventArgs e)
+    {
+        ChangeNumericInput(ref gammaInput, nameof(GammaInput), 0.1);
+    }
+
+    /// <summary>
+    /// SpinDown_Gamma_Click
+    /// </summary>
+    private void SpinDown_Gamma_Click(object sender, RoutedEventArgs e)
+    {
+        ChangeNumericInput(ref gammaInput, nameof(GammaInput), -0.1);
     }
 
     #endregion
@@ -578,6 +629,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         Output += $"Sonne: X={sunX:F0}, Y={sunY:F0}\n";
         Output += $"Erde: X={earthX:F0}, Y={earthY:F0}\n";
         Output += $"m1={SunMassInput}, m2={EarthMassInput}, gamma={gamma:F2}\n";
+        Output += $"Gama Eingabe: {GammaInput}\n";
+        Output += $"Formel F: {ForceFormulaInput}\n";
         Output += $"V0 Eingabe: {EarthV0Input}\n";
         Output += $"Geschwindigkeit: vX={earthSpeedX:F1}, vY={earthSpeedY:F1}\n";
         Output += $"Zeitskalierung: {TimeScale:F1}\n";
@@ -597,6 +650,17 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
 
         return double.TryParse(input, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+    }
+
+    /// <summary>
+    /// TryParseGamma
+    /// </summary>
+    /// <param name="parsedGamma"></param>
+    /// <returns></returns>
+    private bool TryParseGamma(out double parsedGamma)
+    {
+        parsedGamma = 0;
+        return TryParseNumber(GammaInput, out parsedGamma) && parsedGamma > 0;
     }
 
     /// <summary>
@@ -655,6 +719,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             value = Math.Max(value, 0.1);
         }
 
+        if (propertyName == nameof(GammaInput))
+        {
+            value = Math.Max(value, 0.1);
+        }
+
         string newValue = value.ToString("0.##", CultureInfo.CurrentCulture);
 
         switch (propertyName)
@@ -667,6 +736,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 break;
             case nameof(EarthMassInput):
                 EarthMassInput = newValue;
+                break;
+            case nameof(GammaInput):
+                GammaInput = newValue;
                 break;
         }
     }
@@ -693,6 +765,67 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         earthSpeedX = tx * v0;
         earthSpeedY = ty * v0;
         return true;
+    }
+
+    /// <summary>
+    /// TryEvaluateForce
+    /// Berechnet F aus der aktuell eingegebenen Formel mittels NCalc.
+    /// Unterstützte Variablen: Gama/gamma/G, m1, m2, r
+    /// </summary>
+    private bool TryEvaluateForce(double m1, double m2, double r, out double force)
+    {
+        force = 0;
+
+        if (r <= 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            string formula = NormalizeFormula(ForceFormulaInput);
+            NCalc.Expression expression = new(formula);
+
+            expression.Parameters["m1"] = m1;
+            expression.Parameters["m2"] = m2;
+            expression.Parameters["r"] = r;
+            expression.Parameters["Gama"] = gamma;
+            expression.Parameters["Gamma"] = gamma;
+            expression.Parameters["gamma"] = gamma;
+            expression.Parameters["G"] = gamma;
+
+            object? result = expression.Evaluate();
+            double parsed = Convert.ToDouble(result, CultureInfo.InvariantCulture);
+
+            if (double.IsNaN(parsed) || double.IsInfinity(parsed))
+            {
+                return false;
+            }
+
+            force = parsed;
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// NormalizeFormula
+    /// Wandelt '^2' in eine Multiplikation um, damit Formeln wie r^2 funktionieren.
+    /// </summary>
+    private static string NormalizeFormula(string formula)
+    {
+        if (string.IsNullOrWhiteSpace(formula))
+        {
+            return "0";
+        }
+
+        return Regex.Replace(
+            formula,
+            @"(?<term>\w+|\([^()]+\))\s*\^\s*2",
+            "(${term}*${term})");
     }
 
     /// <summary>
@@ -817,7 +950,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
 
         double r = Math.Sqrt(rSquared);
-        double force = gammaValue * (m1 * m2) / rSquared;
+        if (!TryEvaluateForce(m1, m2, r, out double force))
+        {
+            force = gammaValue * (m1 * m2) / rSquared;
+        }
+
         double acceleration = force / m2;
 
         double ax = acceleration * (dx / r);

@@ -145,7 +145,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         InitializeComponent();
         DataContext = this;
 
-        // TextBox-Referenz speichern nach dem Laden
+        // Save TextBox reference after loading
         Loaded += (s, e) => FindOutputTextBox();
     }
 

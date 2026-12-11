@@ -30,6 +30,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private const string DefaultEarthMassInput = "1";
     private const string DefaultGammaInput = "1";
     private const string DefaultForceFormulaInput = "Gama*((m1*m2)/(r^2))";
+    private const string DefaultTimeScaleInput = "20";
 
     #region INotify Changed Properties  
     private string message = string.Empty;
@@ -83,6 +84,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         get { return forceFormulaInput; }
         set { SetField(ref forceFormulaInput, value, nameof(ForceFormulaInput)); }
     }
+
+    private string timeScaleInput = DefaultTimeScaleInput;
+    public string TimeScaleInput
+    {
+        get { return timeScaleInput; }
+        set { SetField(ref timeScaleInput, value, nameof(TimeScaleInput)); }
+    }
     #endregion
 
     #region Simulation Variables
@@ -110,7 +118,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     // Time step (time between calculations)
     // Computed dynamically from elapsed frame time
     // (see CompositionTarget.Rendering), therefore only a scale factor is used.
-    private const double TimeScale = 20.0;
+    private double timeScale = 20.0;
 
     // Rendering-synchronized animation (instead of DispatcherTimer) for smoother motion
     private readonly Stopwatch animationStopwatch = new();
@@ -179,9 +187,17 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 return;
             }
 
+            if (!TryParseTimeScale(out double parsedTimeScale))
+            {
+                Message = "Invalid time scale";
+                Output += "Please enter the time scale as a positive number.\n";
+                return;
+            }
+
             sunMass = parsedSunMass;
             earthMass = parsedEarthMass;
             gamma = parsedGamma;
+            timeScale = parsedTimeScale;
 
             if (!TryInitializeForceExpression())
             {
@@ -212,6 +228,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             Output += $"m1={sunMass:F3}, m2={earthMass:F3}, gamma={gamma:F2}\n";
             Output += $"Formula F: {ForceFormulaInput}\n";
             Output += $"V0 set: {v0:F2} | vX={earthSpeedX:F2}, vY={earthSpeedY:F2}\n";
+            Output += $"Time scale: {timeScale:F1}\n";
         }
     }
 
@@ -287,10 +304,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         EarthMassInput = DefaultEarthMassInput;
         GammaInput = DefaultGammaInput;
         ForceFormulaInput = DefaultForceFormulaInput;
+        TimeScaleInput = DefaultTimeScaleInput;
 
         // Reset internal simulation values
         TryParseMasses(out sunMass, out earthMass);
         TryParseGamma(out gamma);
+        TryParseTimeScale(out timeScale);
         TryInitializeForceExpression();
         if (TryParseV0(out double resetV0))
         {
@@ -330,12 +349,20 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             return;
         }
 
+        if (!TryParseTimeScale(out double parsedTimeScale))
+        {
+            Message = "Invalid time scale";
+            Output += "Please enter the time scale as a positive number.\n";
+            return;
+        }
+
         isRunning = false;
         CompositionTarget.Rendering -= CompositionTarget_Rendering;
 
         sunMass = parsedSunMass;
         earthMass = parsedEarthMass;
         gamma = parsedGamma;
+        timeScale = parsedTimeScale;
 
         if (!TryInitializeForceExpression())
         {
@@ -365,6 +392,29 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         Output += "--- Circular orbit ---\n";
         Output += $"r={OrbitRadius:F0}, m1={sunMass:F0}, V0={v0:F4}\n";
         Output += $"Earth: X={earthX:F0}, Y={earthY:F0}\n";
+    }
+
+    /// <summary>
+    /// Button_ParseFormula_Click
+    /// Parses and validates the formula in ForceFormulaInput and reports the result in Message.
+    /// </summary>
+    /// <param name="sender"></param>
+    /// <param name="e"></param>
+    private void Button_ParseFormula_Click(object sender, RoutedEventArgs e)
+    {
+        formulaErrorShown = false;
+
+        if (!TryInitializeForceExpression())
+        {
+            return;
+        }
+
+        if (!TryEvaluateForce(1, 1, 1, out double testResult))
+        {
+            return;
+        }
+
+        Message = $"Formula F is valid (test: m1=1, m2=1, r=1 -> F={testResult:F4})";
     }
 
     /// <summary>
@@ -452,6 +502,22 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void SpinDown_Gamma_Click(object sender, RoutedEventArgs e)
     {
         ChangeNumericInput(ref gammaInput, nameof(GammaInput), -0.1);
+    }
+
+    /// <summary>
+    /// SpinUp_TimeScale_Click
+    /// </summary>
+    private void SpinUp_TimeScale_Click(object sender, RoutedEventArgs e)
+    {
+        ChangeNumericInput(ref timeScaleInput, nameof(TimeScaleInput), 1);
+    }
+
+    /// <summary>
+    /// SpinDown_TimeScale_Click
+    /// </summary>
+    private void SpinDown_TimeScale_Click(object sender, RoutedEventArgs e)
+    {
+        ChangeNumericInput(ref timeScaleInput, nameof(TimeScaleInput), -1);
     }
 
     #endregion
@@ -622,7 +688,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         // so the simulation does not "jump".
         elapsedSeconds = Math.Min(elapsedSeconds, 0.1);
 
-        double step = elapsedSeconds * TimeScale;
+        double step = elapsedSeconds * timeScale;
 
         var nextState = CalculateNewPosition(
             earthX,
@@ -683,7 +749,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         Output += $"Formula F: {ForceFormulaInput}\n";
         Output += $"V0 input: {EarthV0Input}\n";
         Output += $"Geschwindigkeit: vX={earthSpeedX:F1}, vY={earthSpeedY:F1}\n";
-        Output += $"Time scale: {TimeScale:F1}\n";
+        Output += $"Time scale: {timeScale:F1}\n";
     }
 
     /// <summary>
@@ -711,6 +777,17 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         parsedGamma = 0;
         return TryParseNumber(GammaInput, out parsedGamma) && parsedGamma > 0;
+    }
+
+    /// <summary>
+    /// TryParseTimeScale
+    /// </summary>
+    /// <param name="parsedTimeScale"></param>
+    /// <returns></returns>
+    private bool TryParseTimeScale(out double parsedTimeScale)
+    {
+        parsedTimeScale = 0;
+        return TryParseNumber(TimeScaleInput, out parsedTimeScale) && parsedTimeScale > 0;
     }
 
     /// <summary>
@@ -774,6 +851,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             value = Math.Max(value, 0.1);
         }
 
+        if (propertyName == nameof(TimeScaleInput))
+        {
+            value = Math.Max(value, 0.1);
+        }
+
         string newValue = value.ToString("0.##", CultureInfo.CurrentCulture);
 
         switch (propertyName)
@@ -789,6 +871,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 break;
             case nameof(GammaInput):
                 GammaInput = newValue;
+                break;
+            case nameof(TimeScaleInput):
+                TimeScaleInput = newValue;
                 break;
         }
     }

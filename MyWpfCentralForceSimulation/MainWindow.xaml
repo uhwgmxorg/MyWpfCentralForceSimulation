@@ -6,7 +6,7 @@
         xmlns:local="clr-namespace:MyWpfCentralForceSimulation"
         mc:Ignorable="d"
         Loaded="Window_Loaded"
-        Title="MyWpfCentralForceSimulation" Height="540" Width="950" Icon="/Assets/AppIcon.ico">
+        Title="MyWpfCentralForceSimulation" Height="580" Width="950" Icon="/Assets/AppIcon.ico">
     <Grid>
         <Rectangle Fill="#FF5D5D5D" Height="48" Stroke="Black" VerticalAlignment="Top" Margin="10,10,9.6,0" Grid.ColumnSpan="2"/>
         <Label Content="Messages click to clear" HorizontalContentAlignment="Center" VerticalAlignment="Top" Margin="32,19,34,0" FontSize="14.667" FontWeight="Bold" FontFamily="Segoe WP Black" Opacity="0.4" Height="29"/>
@@ -110,14 +110,41 @@
                 </StackPanel>
             </Grid>
 
-            <Label Content="Formula F" Foreground="Black" HorizontalContentAlignment="Left" Padding="0" Margin="0,4,0,0"/>
+            <Grid Margin="0,4,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Label Grid.Column="0" Content="Formula F" Foreground="Black" HorizontalContentAlignment="Left" Padding="0"/>
+                <Button Grid.Column="1" Content="parse" ToolTip="Parse and validate formula F" ToolTipService.ShowDuration="0x7FFFFFFF" Width="40" Click="Button_ParseFormula_Click" Margin="0,0,0,2"/>
+            </Grid>
             <TextBox Text="{Binding ForceFormulaInput, UpdateSourceTrigger=PropertyChanged}"
                      HorizontalContentAlignment="Left"
                      ToolTip="Gravitational formula, e.g. Gama*((m1*m2)/(r^2))"/>
+
+            <Label Content="Time Scale" Foreground="Black" HorizontalContentAlignment="Left" Padding="0" Margin="0,4,0,0"/>
+            <Grid Margin="0,0,0,4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="18"/>
+                </Grid.ColumnDefinitions>
+                <TextBox Grid.Column="0"
+                         Text="{Binding TimeScaleInput, UpdateSourceTrigger=PropertyChanged}"
+                         HorizontalContentAlignment="Right"
+                         ToolTip="Simulation speed (time scale factor)"/>
+                <StackPanel Grid.Column="1">
+                    <RepeatButton Height="11" Padding="0" Click="SpinUp_TimeScale_Click">
+                        <Path Data="M 0,4 L 4,0 L 8,4 Z" Fill="Black" Stretch="Uniform" Width="8" Height="4"/>
+                    </RepeatButton>
+                    <RepeatButton Height="11" Padding="0" Click="SpinDown_TimeScale_Click">
+                        <Path Data="M 0,0 L 4,4 L 8,0 Z" Fill="Black" Stretch="Uniform" Width="8" Height="4"/>
+                    </RepeatButton>
+                </StackPanel>
+            </Grid>
         </StackPanel>
 
         <TextBox Text="{Binding Output}" Margin="10,0,180,10" TextWrapping="Wrap" Height="70" VerticalAlignment="Bottom" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"/>
-        
+
         <Button Content="Circular Orbit" ToolTip="Sets position and V0 for an exact circular orbit" ToolTipService.ShowDuration="0x7FFFFFFF" HorizontalAlignment="Right" Margin="0,0,10,185" VerticalAlignment="Bottom" Width="125" Click="Button_CircularOrbit_Click"/>
         <Button Content="Start" ToolTip="Start" ToolTipService.ShowDuration="0x7FFFFFFF" HorizontalAlignment="Right" Margin="0,0,10,160" VerticalAlignment="Bottom" Width="125" Click="Button_Start_Click"/>
         <Button Content="Stop" ToolTip="Stop" ToolTipService.ShowDuration="0x7FFFFFFF" HorizontalAlignment="Right" Margin="0,0,10,135" VerticalAlignment="Bottom" Width="125" Click="Button_Stop_Click"/>

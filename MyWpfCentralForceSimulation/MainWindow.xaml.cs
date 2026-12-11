@@ -911,7 +911,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         try
         {
             string formula = NormalizeFormula(ForceFormulaInput);
-            forceExpression = new NCalc.Expression(formula);
+            forceExpression = new NCalc.Expression(formula, ExpressionOptions.IgnoreCaseAtBuiltInFunctions);
             formulaErrorShown = false;
             return true;
         }

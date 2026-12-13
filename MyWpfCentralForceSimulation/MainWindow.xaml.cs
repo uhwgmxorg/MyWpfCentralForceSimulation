@@ -13,7 +13,6 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using System.Globalization;
 using NCalc;
-using System.Text.RegularExpressions;
 
 
 namespace MyWpfCentralForceSimulation;
@@ -112,6 +111,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private double earthMass = 1;
     private NCalc.Expression? forceExpression;
 
+    // Variables allowed in formula F
+    private static readonly HashSet<string> KnownParams = new(StringComparer.OrdinalIgnoreCase) { "m1", "m2", "r", "Gama", "Gamma", "G" };
+
     // Fixed Earth-Sun distance for automatic circular-orbit setup
     private const double OrbitRadius = 150;
 
@@ -152,6 +154,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         InitializeComponent();
         DataContext = this;
+
+        // Let bindings use the current culture (e.g. comma as decimal separator)
+        // instead of always en-US.
+        Language = System.Windows.Markup.XmlLanguage.GetLanguage(CultureInfo.CurrentCulture.IetfLanguageTag);
 
         // Save TextBox reference after loading
         Loaded += (s, e) => FindOutputTextBox();
@@ -910,17 +916,65 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         try
         {
-            string formula = NormalizeFormula(ForceFormulaInput);
-            forceExpression = new NCalc.Expression(formula, ExpressionOptions.IgnoreCaseAtBuiltInFunctions);
+            var expression = CreateExpression();
+
+            if (expression.HasErrors())
+            {
+                ReportFormulaErrorInMessage($"Parse error in formula F: {NormalizeErrorText(expression.Error?.Message ?? string.Empty)}");
+                forceExpression = null;
+                return false;
+            }
+
+            var unknown = expression.GetParameterNames()
+                .Where(n => !KnownParams.Contains(n))
+                .ToList();
+
+            if (unknown.Count > 0)
+            {
+                ReportFormulaErrorInMessage($"Unknown variable(s) in formula F: {string.Join(", ", unknown)}");
+                forceExpression = null;
+                return false;
+            }
+
+            forceExpression = expression;
             formulaErrorShown = false;
             return true;
         }
         catch (Exception ex)
         {
-            ReportFormulaErrorInMessage($"Parser error in formula F: {NormalizeErrorText(ex.Message)}");
+            ReportFormulaErrorInMessage($"Parse error in formula F: {NormalizeErrorText(ex.Message)}");
             forceExpression = null;
             return false;
         }
+    }
+
+    /// <summary>
+    /// CreateExpression
+    /// Builds the NCalc expression from ForceFormulaInput.
+    /// '^' is replaced by the NCalc power operator '**'.
+    /// </summary>
+    private NCalc.Expression CreateExpression()
+    {
+        string formula = NormalizeFormula(ForceFormulaInput);
+        return new NCalc.Expression(formula, ExpressionOptions.IgnoreCaseAtBuiltInFunctions);
+    }
+
+    /// <summary>
+    /// SetForceParameters
+    /// Sets all variables of formula F in one place (lower and upper case variants).
+    /// </summary>
+    private void SetForceParameters(NCalc.Expression expression, double m1, double m2, double r)
+    {
+        expression.Parameters["m1"] = m1;
+        expression.Parameters["m2"] = m2;
+        expression.Parameters["r"] = r;
+        expression.Parameters["M1"] = m1;
+        expression.Parameters["M2"] = m2;
+        expression.Parameters["R"] = r;
+        expression.Parameters["Gama"] = gamma;
+        expression.Parameters["Gamma"] = gamma;
+        expression.Parameters["gamma"] = gamma;
+        expression.Parameters["G"] = gamma;
     }
 
     /// <summary>
@@ -939,13 +993,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         try
         {
-            forceExpression.Parameters["m1"] = m1;
-            forceExpression.Parameters["m2"] = m2;
-            forceExpression.Parameters["r"] = r;
-            forceExpression.Parameters["Gama"] = gamma;
-            forceExpression.Parameters["Gamma"] = gamma;
-            forceExpression.Parameters["gamma"] = gamma;
-            forceExpression.Parameters["G"] = gamma;
+            SetForceParameters(forceExpression, m1, m2, r);
 
             object? result = forceExpression.Evaluate();
             double parsed = Convert.ToDouble(result, CultureInfo.InvariantCulture);
@@ -1003,7 +1051,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     /// <summary>
     /// NormalizeFormula
-    /// Converts '^2' into multiplication so formulas like r^2 work.
+    /// Replaces '^' by the NCalc power operator '**' so formulas like r^2 work.
     /// </summary>
     private static string NormalizeFormula(string formula)
     {
@@ -1012,10 +1060,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             return "0";
         }
 
-        return Regex.Replace(
-            formula,
-            @"(?<term>\w+|\([^()]+\))\s*\^\s*2",
-            "(${term}*${term})");
+        return formula.Replace("^", "**");
     }
 
     /// <summary>

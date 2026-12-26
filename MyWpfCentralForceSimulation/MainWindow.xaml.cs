@@ -349,6 +349,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         ForceFormulaInput = DefaultForceFormulaInput;
         TimeScaleInput = DefaultTimeScaleInput;
 
+        // Make sure the default formula is part of the ComboBox list
+        if (!ItemList.Contains(DefaultForceFormulaInput))
+        {
+            ItemList.Insert(0, DefaultForceFormulaInput);
+        }
+        SelectedItem = DefaultForceFormulaInput;
+
         // Reset internal simulation values
         TryParseMasses(out sunMass, out earthMass);
         TryParseGamma(out gamma);

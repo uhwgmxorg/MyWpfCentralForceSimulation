@@ -1,5 +1,8 @@
+using NCalc;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
@@ -11,8 +14,6 @@ using System.Windows.Media.Imaging;
 using System.Windows.Navigation;
 using System.Windows.Shapes;
 using System.Windows.Threading;
-using System.Globalization;
-using NCalc;
 
 
 namespace MyWpfCentralForceSimulation;
@@ -90,7 +91,38 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         get { return timeScaleInput; }
         set { SetField(ref timeScaleInput, value, nameof(TimeScaleInput)); }
     }
+
+    private ObservableCollection<string> itemList;
+    public ObservableCollection<string> ItemList
+    {
+        get { return itemList; }
+        set { SetField(ref this.itemList, value, nameof(ItemList)); }
+    }
+
+    private string selectedItem;
+    public string SelectedItem
+    {
+        get
+        {
+            return selectedItem;
+        }
+        set
+        {
+            if (selectedItem != value)
+            {
+                selectedItem = value;
+                if (selectedItem == ItemListToXml.DELETE_COMMAND)
+                {
+                    ItemList.Clear();
+                    ItemList.Add(ItemListToXml.DELETE_COMMAND);
+                }
+                SetField(ref this.selectedItem, value, nameof(SelectedItem));
+            }
+        }
+    }
     #endregion
+
+    public ItemListToXml ItemListToXml { get; set; }
 
     #region Simulation Variables
     // Sun position
@@ -154,6 +186,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         InitializeComponent();
         DataContext = this;
+
+        ItemListToXml = new ItemListToXml();
+        ItemList = ItemListToXml.Load(ref selectedItem);
+        SelectedItem = selectedItem;
+        ForceFormulaInput = DefaultForceFormulaInput;
 
         // Let bindings use the current culture (e.g. comma as decimal separator)
         // instead of always en-US.
@@ -552,6 +589,22 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     }
 
     /// <summary>
+    /// ComboBox_KeyDown
+    /// </summary>
+    /// <param name="sender"></param>
+    /// <param name="e"></param>
+    private void ComboBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Return)
+        {
+            string newItemValue = ((System.Windows.Controls.TextBox)e.OriginalSource).Text;
+            var item = ItemList.SingleOrDefault(x => x == newItemValue);
+            if (item == null)
+                ItemList.Insert(0, newItemValue);
+        }
+    }
+
+    /// <summary>
     /// Lable_Message_MouseDown
     /// Clear message
     /// </summary>
@@ -651,6 +704,19 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         Message = $"{bodyName} positioned";
         Output += $"{bodyName} set to X={x:F0}, Y={y:F0}\n";
         e.Handled = true;
+    }
+
+    /// <summary>
+    /// OnClosed
+    /// Replaces the finalizer: finalizers are not run on process exit in .NET 5+,
+    /// so saving and cleanup must happen here.
+    /// </summary>
+    protected override void OnClosed(EventArgs e)
+    {
+        CompositionTarget.Rendering -= CompositionTarget_Rendering;
+        animationStopwatch.Stop();
+        ItemListToXml.Save(SelectedItem, ItemList);
+        base.OnClosed(e);
     }
 
     #endregion

@@ -118,9 +118,7 @@
                 <Label Grid.Column="0" Content="Formula F" Foreground="Black" HorizontalContentAlignment="Left" Padding="0"/>
                 <Button Grid.Column="1" Content="parse" ToolTip="Parse and validate formula F" ToolTipService.ShowDuration="0x7FFFFFFF" Width="40" Click="Button_ParseFormula_Click" Margin="0,0,0,2"/>
             </Grid>
-            <TextBox Text="{Binding ForceFormulaInput, UpdateSourceTrigger=PropertyChanged}"
-                     HorizontalContentAlignment="Left"
-                     ToolTip="Gravitational formula, e.g. Gama*((m1*m2)/(r^2))"/>
+            <ComboBox Text="{Binding ForceFormulaInput, UpdateSourceTrigger=LostFocus}" SelectedItem="{Binding SelectedItem}" ItemsSource="{Binding ItemList}" IsEditable="True" Width="162" Height="22" KeyDown="ComboBox_KeyDown" />
 
             <Label Content="Time Scale" Foreground="Black" HorizontalContentAlignment="Left" Padding="0" Margin="0,4,0,0"/>
             <Grid Margin="0,0,0,4">

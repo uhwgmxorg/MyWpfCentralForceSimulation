@@ -28,6 +28,7 @@ namespace MyWpfCentralForceSimulation
         public ItemListToXml()
         {
             ItemValues = new List<string>();
+            SelectedItemValues = string.Empty;
             FileName = "ItemList.xml";
         }
 
@@ -67,7 +68,8 @@ namespace MyWpfCentralForceSimulation
                 ItemValues = new List<string>();
                 using (StreamReader rd = new StreamReader(FileName))
                 {
-                    var xmlImport = serializer.Deserialize(rd) as ItemListToXml;
+                    var xmlImport = serializer.Deserialize(rd) as ItemListToXml
+                        ?? throw new InvalidOperationException("ItemList.xml could not be read.");
                     SelectedItemValues = xmlImport.SelectedItemValues;
                     if (xmlImport.ItemValues.Count == 0)
                         SetDefaultValues(xmlImport);

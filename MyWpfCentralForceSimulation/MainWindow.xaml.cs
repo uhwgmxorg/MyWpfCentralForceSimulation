@@ -92,14 +92,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         set { SetField(ref timeScaleInput, value, nameof(TimeScaleInput)); }
     }
 
-    private ObservableCollection<string> itemList;
+    private ObservableCollection<string> itemList = new();
     public ObservableCollection<string> ItemList
     {
         get { return itemList; }
         set { SetField(ref this.itemList, value, nameof(ItemList)); }
     }
 
-    private string selectedItem;
+    private string selectedItem = string.Empty;
     public string SelectedItem
     {
         get
@@ -602,12 +602,44 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     /// <param name="e"></param>
     private void ComboBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
-        if (e.Key == System.Windows.Input.Key.Return)
+        if (e.Key == System.Windows.Input.Key.Return && sender is ComboBox comboBox)
         {
-            string newItemValue = ((System.Windows.Controls.TextBox)e.OriginalSource).Text;
-            var item = ItemList.SingleOrDefault(x => x == newItemValue);
-            if (item == null)
-                ItemList.Insert(0, newItemValue);
+            AddItemToList(comboBox.Text);
+        }
+    }
+
+    /// <summary>
+    /// ComboBox_LostFocus
+    /// Adds the ComboBox text to the list when the ComboBox loses focus.
+    /// </summary>
+    /// <param name="sender"></param>
+    /// <param name="e"></param>
+    private void ComboBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (sender is not ComboBox comboBox || comboBox.IsKeyboardFocusWithin)
+        {
+            return;
+        }
+
+        AddItemToList(comboBox.Text);
+    }
+
+    /// <summary>
+    /// AddItemToList
+    /// Inserts a new entry at the top of the list if it is not empty,
+    /// not the delete command and not already present.
+    /// </summary>
+    /// <param name="newItemValue"></param>
+    private void AddItemToList(string? newItemValue)
+    {
+        if (string.IsNullOrWhiteSpace(newItemValue) || newItemValue == ItemListToXml.DELETE_COMMAND)
+        {
+            return;
+        }
+
+        if (!ItemList.Contains(newItemValue))
+        {
+            ItemList.Insert(0, newItemValue);
         }
     }
 

@@ -56,7 +56,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public string EarthV0Input
     {
         get { return earthV0Input; }
-        set { SetField(ref earthV0Input, value, nameof(EarthV0Input)); }
+        set
+        {
+            if (SetField(ref earthV0Input, value, nameof(EarthV0Input)))
+            {
+                applyV0OnStart = true;
+            }
+        }
     }
 
     private string sunMassInput = DefaultSunMassInput;
@@ -151,10 +157,15 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     // Fixed Earth-Sun distance for automatic circular-orbit setup
     private const double OrbitRadius = 150;
 
-    // Time step (time between calculations)
-    // Computed dynamically from elapsed frame time
-    // (see CompositionTarget.Rendering), therefore only a scale factor is used.
+    // Simulation time that passes per real second (user setting).
     private double timeScale = 20.0;
+
+    // Fixed integration step in simulation time units. The physics does not depend
+    // on the frame rate: each frame the elapsed time * timeScale is added to an
+    // accumulator, which is consumed in steps of exactly FixedTimeStep.
+    private const double FixedTimeStep = 0.05;
+    private const int MaxStepsPerFrame = 1000; // safety limit against a spiral of death
+    private double timeAccumulator;
 
     // Rendering-synchronized animation (instead of DispatcherTimer) for smoother motion
     private readonly Stopwatch animationStopwatch = new();
@@ -176,6 +187,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     // Prevent message spam on repeated formula-evaluation errors
     private bool formulaErrorShown;
+
+    // True: the next Start sets the tangential velocity from V0 (fresh start).
+    // False: Start resumes with the current velocity (e.g. after Stop).
+    private bool applyV0OnStart = true;
     #endregion
 
     // Reference to the output TextBox for direct access
@@ -259,28 +274,37 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 return;
             }
 
-            if (!TryParseV0(out double v0))
+            bool freshStart = applyV0OnStart;
+            if (freshStart)
             {
-                Message = "Invalid V0 value";
-                Output += "Please enter V0 as a number (e.g. 2.24 or 2,24).\n";
-                return;
-            }
+                if (!TryParseV0(out double v0))
+                {
+                    Message = "Invalid V0 value";
+                    Output += "Please enter V0 as a number (e.g. 2.24 or 2,24).\n";
+                    return;
+                }
 
-            if (!ApplyTangentialVelocity(v0))
-            {
-                Message = "Could not set V0";
-                Output += "Earth and Sun are too close for a tangential direction.\n";
-                return;
+                if (!ApplyTangentialVelocity(v0))
+                {
+                    Message = "Could not set V0";
+                    Output += "Earth and Sun are too close for a tangential direction.\n";
+                    return;
+                }
+
+                applyV0OnStart = false;
             }
 
             isRunning = true;
+            timeAccumulator = 0;
             animationStopwatch.Restart();
             CompositionTarget.Rendering += CompositionTarget_Rendering;
             Message = "Simulation started";
             Output += "--- Simulation started ---\n";
             Output += $"m1={sunMass:F3}, m2={earthMass:F3}, gamma={gamma:F2}\n";
             Output += $"Formula F: {ForceFormulaInput}\n";
-            Output += $"V0 set: {v0:F2} | vX={earthSpeedX:F2}, vY={earthSpeedY:F2}\n";
+            Output += freshStart
+                ? $"V0 set: {EarthV0Input} | vX={earthSpeedX:F2}, vY={earthSpeedY:F2}\n"
+                : $"Resumed | vX={earthSpeedX:F2}, vY={earthSpeedY:F2}\n";
             Output += $"Time scale: {timeScale:F1}\n";
         }
     }
@@ -371,9 +395,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         TryParseGamma(out gamma);
         TryParseTimeScale(out timeScale);
         TryInitializeForceExpression();
-        if (TryParseV0(out double resetV0))
+        if (TryParseV0(out double resetV0) && ApplyTangentialVelocity(resetV0))
         {
-            ApplyTangentialVelocity(resetV0);
+            applyV0OnStart = false;
         }
 
         // Clear trail dots
@@ -389,7 +413,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     /// <summary>
     /// Button_CircularOrbit_Click
     /// Sets Earth position and V0 so an exact circular orbit is created:
-    /// v0 = sqrt(gamma * m1 / r)
+    /// v0 = sqrt(r * F(r) / m2)  (for F = gamma*m1*m2/r^2: sqrt(gamma*m1/r))
     /// </summary>
     /// <param name="sender"></param>
     /// <param name="e"></param>
@@ -439,11 +463,20 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         earthX = sunX + OrbitRadius;
         earthY = sunY;
 
-        // Calculate circular-orbit speed: v0 = sqrt(gamma * m1 / r)
-        double v0 = Math.Sqrt(gamma * sunMass / OrbitRadius);
+        // Circular orbit: centripetal condition m2 * v^2 / r = F(r)
+        // => v0 = sqrt(r * F(r) / m2). Works for any attractive force law F.
+        if (!TryEvaluateForce(sunMass, earthMass, OrbitRadius, out double force) || force <= 0)
+        {
+            Message = "No circular orbit possible";
+            Output += "Formula F must return a positive (attractive) force at the orbit radius.\n";
+            return;
+        }
+
+        double v0 = Math.Sqrt(OrbitRadius * force / earthMass);
         EarthV0Input = v0.ToString("0.####", CultureInfo.CurrentCulture);
 
         ApplyTangentialVelocity(v0);
+        applyV0OnStart = false; // exact (unrounded) velocity stays in use on Start
 
         ClearTrailDots();
         UpdatePositions();
@@ -687,6 +720,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         draggedBody = body;
         isDragging = true;
+        applyV0OnStart = true; // position changes -> tangential V0 must be recomputed
         body.CaptureMouse();
         e.Handled = true;
     }
@@ -805,24 +839,26 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         // so the simulation does not "jump".
         elapsedSeconds = Math.Min(elapsedSeconds, 0.1);
 
-        double step = elapsedSeconds * timeScale;
+        timeAccumulator += elapsedSeconds * timeScale;
 
-        var nextState = CalculateNewPosition(
-            earthX,
-            earthY,
-            earthSpeedX,
-            earthSpeedY,
-            sunX,
-            sunY,
-            sunMass,
-            earthMass,
-            gamma,
-            step);
+        int steps = 0;
+        while (timeAccumulator >= FixedTimeStep && steps < MaxStepsPerFrame)
+        {
+            if (!StepSimulation(FixedTimeStep))
+            {
+                // Force/acceleration not computable (e.g. Earth on top of the Sun)
+                timeAccumulator = 0;
+                break;
+            }
 
-        earthX = nextState.newX;
-        earthY = nextState.newY;
-        earthSpeedX = nextState.newSpeedX;
-        earthSpeedY = nextState.newSpeedY;
+            timeAccumulator -= FixedTimeStep;
+            steps++;
+        }
+
+        if (steps >= MaxStepsPerFrame)
+        {
+            timeAccumulator = 0; // discard what cannot be caught up
+        }
 
         UpdatePositions();
     }
@@ -1270,49 +1306,65 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     }
 
     /// <summary>
-    /// CalculateNewPosition
-    /// Calculates one Euler step using Newtonian gravitation
-    /// F = gamma * (m1 * m2) / (r*r)
+    /// StepSimulation
+    /// One velocity-Verlet (kick-drift-kick) step with fixed time step dt.
+    /// Second order and symplectic: far more accurate than Euler for orbits.
+    /// The state is only changed if both accelerations could be computed.
     /// </summary>
-    private (double newX, double newY, double newSpeedX, double newSpeedY) CalculateNewPosition(
-        double x,
-        double y,
-        double speedX,
-        double speedY,
-        double centerX,
-        double centerY,
-        double m1,
-        double m2,
-        double gammaValue,
-        double time)
+    private bool StepSimulation(double dt)
     {
-        double dx = centerX - x;
-        double dy = centerY - y;
+        if (!TryComputeAcceleration(earthX, earthY, out double ax0, out double ay0))
+        {
+            return false;
+        }
+
+        double halfVx = earthSpeedX + 0.5 * ax0 * dt;
+        double halfVy = earthSpeedY + 0.5 * ay0 * dt;
+
+        double newX = earthX + halfVx * dt;
+        double newY = earthY + halfVy * dt;
+
+        if (!TryComputeAcceleration(newX, newY, out double ax1, out double ay1))
+        {
+            return false;
+        }
+
+        earthX = newX;
+        earthY = newY;
+        earthSpeedX = halfVx + 0.5 * ax1 * dt;
+        earthSpeedY = halfVy + 0.5 * ay1 * dt;
+        return true;
+    }
+
+    /// <summary>
+    /// TryComputeAcceleration
+    /// Acceleration of the Earth at (x, y) towards the (fixed) Sun: a = F(r) / m2
+    /// with F from the user formula (default: gamma * m1 * m2 / r^2).
+    /// </summary>
+    private bool TryComputeAcceleration(double x, double y, out double ax, out double ay)
+    {
+        ax = 0;
+        ay = 0;
+
+        double dx = sunX - x;
+        double dy = sunY - y;
         double rSquared = dx * dx + dy * dy;
 
         if (rSquared < 0.0001)
         {
-            return (x, y, speedX, speedY);
+            return false;
         }
 
         double r = Math.Sqrt(rSquared);
-        if (!TryEvaluateForce(m1, m2, r, out double force))
+        if (!TryEvaluateForce(sunMass, earthMass, r, out double force))
         {
-            return (x, y, speedX, speedY);
+            return false;
         }
 
-        double acceleration = force / m2;
-
-        double ax = acceleration * (dx / r);
-        double ay = acceleration * (dy / r);
-
-        double newSpeedX = speedX + ax * time;
-        double newSpeedY = speedY + ay * time;
-
-        double newX = x + newSpeedX * time;
-        double newY = y + newSpeedY * time;
-
-        return (newX, newY, newSpeedX, newSpeedY);
+        double acceleration = force / earthMass;
+        ax = acceleration * (dx / r);
+        ay = acceleration * (dy / r);
+        return true;
     }
 
     /// <summary>

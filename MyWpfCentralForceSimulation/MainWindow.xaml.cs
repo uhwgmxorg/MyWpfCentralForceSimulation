@@ -191,6 +191,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         Version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? Version;
         Title += $" - Version {Version}";
+#if DEBUG
+        Title += " - DEBUG";
+#elif RELEASE
+        Title += " - RELEASE";
+#endif
 
         ItemListToXml = new ItemListToXml();
         ItemList = ItemListToXml.Load(ref selectedItem);

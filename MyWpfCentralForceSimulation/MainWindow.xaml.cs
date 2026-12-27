@@ -25,6 +25,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;
 
+    private string Version = "1.0.0.0";
+
     private const string DefaultEarthV0Input = "2.24";
     private const string DefaultSunMassInput = "5000";
     private const string DefaultEarthMassInput = "1";
@@ -186,6 +188,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         InitializeComponent();
         DataContext = this;
+
+        Version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? Version;
+        Title += $" - Version {Version}";
 
         ItemListToXml = new ItemListToXml();
         ItemList = ItemListToXml.Load(ref selectedItem);

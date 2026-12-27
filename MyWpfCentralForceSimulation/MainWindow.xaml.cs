@@ -446,7 +446,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     /// <summary>
     /// Button_ParseFormula_Click
-    /// Parses and validates the formula in ForceFormulaInput and reports the result in Message.
+    /// Checks whether the formula in ForceFormulaInput is syntactically valid (parseable)
+    /// and reports the result in Message.
     /// </summary>
     /// <param name="sender"></param>
     /// <param name="e"></param>
@@ -459,12 +460,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             return;
         }
 
-        if (!TryEvaluateForce(1, 1, 1, out double testResult))
-        {
-            return;
-        }
-
-        Message = $"Formula F is valid (test: m1=1, m2=1, r=1 -> F={testResult:F4})";
+        Message = $"Formula f(r)={ForceFormulaInput} is syntactically valid";
     }
 
     /// <summary>

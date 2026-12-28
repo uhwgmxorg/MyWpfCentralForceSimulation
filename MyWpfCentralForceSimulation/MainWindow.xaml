@@ -7,7 +7,7 @@
         mc:Ignorable="d"
         Loaded="Window_Loaded"
         local:WindowsSettings.Save="True"   
-        Title="MyWpfCentralForceSimulation" Height="580" Width="950" Icon="/Assets/AppIcon.ico">
+        Title="MyWpfCentralForceSimulation" Height="576" Width="950" Icon="/Assets/AppIcon.ico">
     <Grid>
         <Rectangle Fill="#FF5D5D5D" Height="48" Stroke="Black" VerticalAlignment="Top" Margin="10,10,9.6,0" Grid.ColumnSpan="2"/>
         <Label Content="Messages click to clear" HorizontalContentAlignment="Center" VerticalAlignment="Top" Margin="32,19,34,0" FontSize="14.667" FontWeight="Bold" FontFamily="Segoe WP Black" Opacity="0.4" Height="29"/>
@@ -157,6 +157,7 @@
 
         <TextBox Text="{Binding Output}" Margin="10,0,180,10" TextWrapping="Wrap" Height="70" VerticalAlignment="Bottom" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"/>
 
+        <Button Content="Help" ToolTip="Display a help and instructions window" ToolTipService.ShowDuration="0x7FFFFFFF" HorizontalAlignment="Right" Margin="0,0,10,210" VerticalAlignment="Bottom" Width="125" Click="Button_Help_Click"/>
         <Button Content="Circular Orbit" ToolTip="Sets position and V0 for an exact circular orbit" ToolTipService.ShowDuration="0x7FFFFFFF" HorizontalAlignment="Right" Margin="0,0,10,185" VerticalAlignment="Bottom" Width="125" Click="Button_CircularOrbit_Click"/>
         <Button Content="Start" ToolTip="Start" ToolTipService.ShowDuration="0x7FFFFFFF" HorizontalAlignment="Right" Margin="0,0,10,160" VerticalAlignment="Bottom" Width="125" Click="Button_Start_Click"/>
         <Button Content="Stop" ToolTip="Stop" ToolTipService.ShowDuration="0x7FFFFFFF" HorizontalAlignment="Right" Margin="0,0,10,135" VerticalAlignment="Bottom" Width="125" Click="Button_Stop_Click"/>

@@ -314,6 +314,16 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     #region Button Events
 
     /// <summary>
+    /// Button_Help_Click
+    /// </summary>
+    /// <param name="sender"></param>
+    /// <param name="e"></param>
+    private void Button_Help_Click(object sender, RoutedEventArgs e)
+    {
+        Message = "You clicked help.";
+    }
+
+    /// <summary>
     /// Button_Start_Click
     /// </summary>
     /// <param name="sender"></param>

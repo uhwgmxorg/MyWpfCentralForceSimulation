@@ -269,6 +269,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private bool applyV0OnStart = true;
     #endregion
 
+    // The help window (null while it is closed)
+    private HelpWindow? helpWindow;
+
     // Reference to the output TextBox for direct access
     private TextBox? outputTextBox;
 
@@ -320,7 +323,46 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     /// <param name="e"></param>
     private void Button_Help_Click(object sender, RoutedEventArgs e)
     {
-        Message = "You clicked help.";
+        ShowHelp();
+    }
+
+    /// <summary>
+    /// ShowHelp
+    /// Opens the help window (not modal, so it can stay open next to the simulation).
+    /// Only one instance: a second call brings the open window to the front.
+    /// </summary>
+    private void ShowHelp()
+    {
+        if (helpWindow is null)
+        {
+            helpWindow = new HelpWindow { Owner = this };
+            helpWindow.Closed += (s, e) => helpWindow = null;
+            helpWindow.Show();
+        }
+        else
+        {
+            if (helpWindow.WindowState == WindowState.Minimized)
+            {
+                helpWindow.WindowState = WindowState.Normal;
+            }
+
+            helpWindow.Activate();
+        }
+
+        Message = "Help opened (F1)";
+    }
+
+    /// <summary>
+    /// Window_PreviewKeyDown
+    /// F1 opens the help.
+    /// </summary>
+    private void Window_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.F1)
+        {
+            ShowHelp();
+            e.Handled = true;
+        }
     }
 
     /// <summary>

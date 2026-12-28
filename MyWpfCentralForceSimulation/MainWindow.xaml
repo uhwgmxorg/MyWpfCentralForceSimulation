@@ -6,6 +6,7 @@
         xmlns:local="clr-namespace:MyWpfCentralForceSimulation"
         mc:Ignorable="d"
         Loaded="Window_Loaded"
+        PreviewKeyDown="Window_PreviewKeyDown"
         local:WindowsSettings.Save="True"   
         Title="MyWpfCentralForceSimulation" Height="576" Width="950" Icon="/Assets/AppIcon.ico">
     <Grid>

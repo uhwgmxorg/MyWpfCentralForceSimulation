@@ -1,0 +1,60 @@
+﻿<Window x:Class="MyWpfCentralForceSimulation.HelpWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Help - MyWpfCentralForceSimulation" Width="600" Height="620" MinWidth="380" MinHeight="260"
+        Icon="/Assets/AppIcon.ico" ShowInTaskbar="False" WindowStartupLocation="CenterOwner">
+    <Window.Resources>
+        <Style x:Key="Heading" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Margin" Value="0,14,0,4"/>
+        </Style>
+        <Style x:Key="Body" TargetType="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,0,0,4"/>
+        </Style>
+        <Style x:Key="Bullet" TargetType="TextBlock" BasedOn="{StaticResource Body}">
+            <Setter Property="Margin" Value="12,0,0,4"/>
+        </Style>
+    </Window.Resources>
+    <DockPanel>
+        <Button DockPanel.Dock="Bottom" Content="Close" IsCancel="True" IsDefault="True" Click="Button_Close_Click" Width="90" Margin="0,6,12,10" HorizontalAlignment="Right"/>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="16,0,16,0">
+            <StackPanel Margin="0,0,0,8">
+                <TextBlock Style="{StaticResource Heading}" Text="What it simulates"/>
+                <TextBlock Style="{StaticResource Body}" Text="The Sun (yellow) stands still. The Earth (blue) moves in its force field with the acceleration a = F(r) / m2, where r is the distance to the Sun and F is the formula in &quot;Formula F&quot;. With the default F = Gama*((m1*m2)/(r^2)) this is Newton's gravitation: circles, ellipses or escape orbits, depending on V0."/>
+                <TextBlock Style="{StaticResource Heading}" Text="Quick start"/>
+                <TextBlock Style="{StaticResource Bullet}" Text="1. Press Circular Orbit: the Earth is placed 150 units to the right of the Sun and V0 is set for an exactly circular orbit."/>
+                <TextBlock Style="{StaticResource Bullet}" Text="2. Press Start. Stop pauses, Start continues with the same velocity."/>
+                <TextBlock Style="{StaticResource Bullet}" Text="3. Experiment: lower V0 (e.g. to 80 % of the circular value) for an ellipse, change m1 or Gama, or choose another formula."/>
+                <TextBlock Style="{StaticResource Heading}" Text="Input fields"/>
+                <TextBlock Style="{StaticResource Bullet}" Text="V0: tangential start velocity of the Earth. It is applied on a fresh start only: after Reset, Circular Orbit, moving a body or changing V0."/>
+                <TextBlock Style="{StaticResource Bullet}" Text="m1 Sun, m2 Earth, Gama: values that can be used in the formula. Because a = F / m2, m2 cancels out if F contains m2 as a factor."/>
+                <TextBlock Style="{StaticResource Bullet}" Text="Formula F: force as a function of r. Variables: m1, m2, r, Gama (also Gamma or G). Operators: + - * / ^ and parentheses. Functions e.g. Sin, Cos, Exp, Sqrt, Abs, Log, Pow. Use a decimal point (2.5, not 2,5). F &gt; 0 attracts, F &lt; 0 repels. The parse button checks the syntax."/>
+                <TextBlock Style="{StaticResource Bullet}" Text="Time Scale: simulation speed (simulated time per real second). It does not change the orbit, only how fast it is run."/>
+                <TextBlock Style="{StaticResource Heading}" Text="Formula list"/>
+                <TextBlock Style="{StaticResource Bullet}" Text="Enter, or leaving the field, adds the formula to the list. Selecting an entry makes it the active formula."/>
+                <TextBlock Style="{StaticResource Bullet}" Text="Delete, with the list open, removes the selected formula."/>
+                <TextBlock Style="{StaticResource Bullet}" Text="Delete All Items empties the list. Restore Defaults brings back the default list (Newton and examples such as r^2.2, 1/r^3 terms, Hooke, Sin ripple, Yukawa)."/>
+                <TextBlock Style="{StaticResource Bullet}" Text="The list and the active formula are saved when the program closes (ItemList.xml next to the exe) and loaded at the next start."/>
+                <TextBlock Style="{StaticResource Heading}" Text="Buttons"/>
+                <TextBlock Style="{StaticResource Bullet}" Text="Circular Orbit: Earth and V0 for a circular orbit, computed from the current formula (needs F &gt; 0 at r = 150)."/>
+                <TextBlock Style="{StaticResource Bullet}" Text="Start / Stop: run or pause the simulation."/>
+                <TextBlock Style="{StaticResource Bullet}" Text="Clear Trail: remove the orbit trail.   Center Earth: move the Earth to the center of the view."/>
+                <TextBlock Style="{StaticResource Bullet}" Text="Reset: all inputs, the formula, the positions and the view back to the defaults."/>
+                <TextBlock Style="{StaticResource Bullet}" Text="Clear: empty the output text.   Close: exit."/>
+                <TextBlock Style="{StaticResource Heading}" Text="Mouse in the simulation area"/>
+                <TextBlock Style="{StaticResource Bullet}" Text="Drag the Sun or the Earth to place them. This stops the simulation and clears the trail."/>
+                <TextBlock Style="{StaticResource Bullet}" Text="Mouse wheel: zoom around the cursor. Drag the background: pan. Double-click: fit the whole orbit into the view."/>
+                <TextBlock Style="{StaticResource Heading}" Text="Numbers in the upper left corner"/>
+                <TextBlock Style="{StaticResource Body}" Text="t = simulated time, dt = current time step, steps/frame, r = distance, v = speed."/>
+                <TextBlock Style="{StaticResource Body}" Text="L/m2 = angular momentum and E/m2 = energy, both per unit mass (potential energy is 0 at r = 150). dL/L0 and dE/|E0| show the relative change since Start. L stays constant for every central force, E for every force that depends only on r. A drift therefore shows numerical error, not physics."/>
+                <TextBlock Style="{StaticResource Heading}" Text="Good to know"/>
+                <TextBlock Style="{StaticResource Bullet}" Text="Closed orbits exist only for 1/r^2 (Newton) and for F proportional to r (Hooke). Other formulas give rosettes or spirals."/>
+                <TextBlock Style="{StaticResource Bullet}" Text="Sun radius 20 and Earth radius 10: if they touch, the simulation stops with &quot;Earth hit the Sun&quot;."/>
+                <TextBlock Style="{StaticResource Bullet}" Text="F proportional to 1/r^3 is unstable: tiny differences make the Earth fall into the Sun or fly away."/>
+                <TextBlock Style="{StaticResource Bullet}" Text="A repulsive core, e.g. Gama*m1*m2*(1/r^2 - 50/r^3), keeps the Earth away from the Sun."/>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

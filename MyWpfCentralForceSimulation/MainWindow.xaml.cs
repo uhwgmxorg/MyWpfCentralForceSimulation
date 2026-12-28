@@ -2,6 +2,7 @@ using NCalc;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using System.Globalization;
 using System.Text;
 using System.Windows;
@@ -97,7 +98,16 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public string ForceFormulaInput
     {
         get { return forceFormulaInput; }
-        set { SetField(ref forceFormulaInput, value, nameof(ForceFormulaInput)); }
+        set
+        {
+            // The list commands are not formulas
+            if (IsListCommand(value))
+            {
+                return;
+            }
+
+            SetField(ref forceFormulaInput, value, nameof(ForceFormulaInput));
+        }
     }
 
     private string timeScaleInput = DefaultTimeScaleInput;
@@ -123,15 +133,31 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
         set
         {
+            // null: the ComboBox lost its selection (text edited, list rebuilt) - keep the last value
+            if (value is null)
+            {
+                return;
+            }
+
             if (selectedItem != value)
             {
                 selectedItem = value;
-                if (selectedItem == ItemListToXml.DELETE_COMMAND)
-                {
-                    ItemList.Clear();
-                    ItemList.Add(ItemListToXml.DELETE_COMMAND);
-                }
-                SetField(ref this.selectedItem, value, nameof(SelectedItem));
+                OnPropertyChanged(nameof(SelectedItem));
+            }
+
+            if (value == ItemListToXml.DELETE_COMMAND)
+            {
+                // Change the list after the ComboBox has finished its selection change
+                Dispatcher.BeginInvoke(new Action(DeleteAllItems), DispatcherPriority.Background);
+            }
+            else if (value == ItemListToXml.RESTORE_COMMAND)
+            {
+                Dispatcher.BeginInvoke(new Action(RestoreDefaultItems), DispatcherPriority.Background);
+            }
+            else
+            {
+                // Selecting a formula makes it the active one
+                ForceFormulaInput = value;
             }
         }
     }
@@ -215,15 +241,16 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private double referenceEnergy = double.NaN;
     private double referenceAngularMomentum = double.NaN;
 
-    // Example formulas offered in the ComboBox
+    // Default formula list (first start, "Restore Defaults")
     private static readonly string[] ExampleFormulas =
     {
         "Gama*((m1*m2)/(r^2))",                // Newton: closed ellipses
         "Gama*m1*m2/r^2.2",                    // slightly steeper: rosette orbit (not closed)
-        "Gama*m1*m2*(1/r^2 + 20/r^3)",         // small 1/r^3 term: perihelion precession
+        "Gama*m1*m2*(1/r^2 + 20/r^3)",         // small 1/r^3 term: weak perihel precession
+        "Gama*m1*m2*(1/r^2 + 50/r^3)",         // stronger perihel precession
         "Gama*m1*m2*(1/r^2 - 50/r^3)",         // repulsive core: Earth never reaches the Sun
         "Gama*m2*r*0.001",                     // Hooke spring force: closed ellipses
-        "Gama*m1*m2/r^2*(1 + 0.3*Sin(r/10))",  // radial ripples
+        "Gama*m1*m2/r^2*(1+0.3*Sin(r/10))",    // radial ripples
         "Gama*m1*m2/r^2*Exp(-r/200)",          // screened (Yukawa) force
         "Gama*m1*m2/r^3"                       // unstable: spiral into the Sun
     };
@@ -262,10 +289,16 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 #endif
 
         ItemListToXml = new ItemListToXml();
+        bool listFileExisted = File.Exists(ItemListToXml.FileName);
         ItemList = ItemListToXml.Load(ref selectedItem);
-        AddExampleFormulas();
-        SelectedItem = selectedItem;
-        ForceFormulaInput = DefaultForceFormulaInput;
+        InitializeItemList(seedDefaults: !listFileExisted);
+
+        // The formula that was active when the program was closed is active again
+        string startFormula = string.IsNullOrWhiteSpace(selectedItem) || IsListCommand(selectedItem)
+            ? DefaultForceFormulaInput
+            : selectedItem;
+        ForceFormulaInput = startFormula;
+        SelectedItem = startFormula;
 
         // Let bindings use the current culture (e.g. comma as decimal separator)
         // instead of always en-US.
@@ -712,6 +745,28 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     }
 
     /// <summary>
+    /// ComboBox_PreviewKeyDown
+    /// Delete with an open list removes the selected formula from the list.
+    /// (Preview event: the editable ComboBox handles Delete itself in its text box first.)
+    /// </summary>
+    private void ComboBox_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Delete
+            && sender is ComboBox comboBox
+            && comboBox.IsDropDownOpen
+            && comboBox.SelectedItem is string item
+            && !IsListCommand(item))
+        {
+            ItemList.Remove(item);
+            Message = "Formula removed from the list";
+
+            // The ComboBox may clear its text with the selection: show the active formula again
+            Dispatcher.BeginInvoke(new Action(() => OnPropertyChanged(nameof(ForceFormulaInput))), DispatcherPriority.Background);
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>
     /// ComboBox_LostFocus
     /// Adds the ComboBox text to the list when the ComboBox loses focus.
     /// </summary>
@@ -735,12 +790,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     /// <param name="newItemValue"></param>
     private void AddItemToList(string? newItemValue)
     {
-        if (string.IsNullOrWhiteSpace(newItemValue) || newItemValue == ItemListToXml.DELETE_COMMAND)
+        if (string.IsNullOrWhiteSpace(newItemValue) || IsListCommand(newItemValue))
         {
             return;
         }
 
-        if (!ItemList.Contains(newItemValue))
+        string key = FormulaKey(newItemValue);
+        if (!ItemList.Any(item => FormulaKey(item) == key))
         {
             ItemList.Insert(0, newItemValue);
         }
@@ -935,7 +991,16 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         CompositionTarget.Rendering -= CompositionTarget_Rendering;
         animationStopwatch.Stop();
-        ItemListToXml.Save(SelectedItem, ItemList);
+
+        // Save the list and the formula that is active now (also if the ComboBox still has the focus).
+        // The active formula is not added to the list here: otherwise a deleted entry would come back.
+        string activeFormula = FormulaComboBox.Text;
+        if (string.IsNullOrWhiteSpace(activeFormula) || IsListCommand(activeFormula))
+        {
+            activeFormula = ForceFormulaInput;
+        }
+
+        ItemListToXml.Save(activeFormula, ItemList);
         base.OnClosed(e);
     }
 
@@ -1566,21 +1631,95 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     }
 
     /// <summary>
-    /// AddExampleFormulas
-    /// Makes sure the example formulas are in the ComboBox list (in front of the delete command).
+    /// InitializeItemList
+    /// Normalizes the list loaded from ItemList.xml: removes duplicates (formulas that differ
+    /// only in white space or case; the first one is kept), puts the two commands at the end.
+    /// On the very first start (no ItemList.xml yet) the default formulas are added.
     /// </summary>
-    private void AddExampleFormulas()
+    private void InitializeItemList(bool seedDefaults)
     {
-        foreach (string example in ExampleFormulas)
-        {
-            if (ItemList.Contains(example))
-            {
-                continue;
-            }
+        var formulas = new List<string>();
+        var seen = new HashSet<string>();
 
-            int index = ItemList.IndexOf(ItemListToXml.DELETE_COMMAND);
-            ItemList.Insert(index < 0 ? ItemList.Count : index, example);
+        foreach (string item in ItemList)
+        {
+            if (!IsListCommand(item) && seen.Add(FormulaKey(item)))
+            {
+                formulas.Add(item);
+            }
         }
+
+        if (seedDefaults && formulas.Count == 0)
+        {
+            formulas.AddRange(ExampleFormulas);
+        }
+
+        FillItemList(formulas);
+    }
+
+    /// <summary>
+    /// FillItemList
+    /// Replaces the content of the list: the formulas followed by the two commands.
+    /// </summary>
+    private void FillItemList(IEnumerable<string> formulas)
+    {
+        ItemList.Clear();
+        foreach (string formula in formulas)
+        {
+            ItemList.Add(formula);
+        }
+
+        ItemList.Add(ItemListToXml.DELETE_COMMAND);
+        ItemList.Add(ItemListToXml.RESTORE_COMMAND);
+    }
+
+    /// <summary>
+    /// DeleteAllItems
+    /// "Delete All Items": empties the list. The active formula stays active.
+    /// </summary>
+    private void DeleteAllItems()
+    {
+        FillItemList(Enumerable.Empty<string>());
+
+        selectedItem = string.Empty;
+        OnPropertyChanged(nameof(SelectedItem));
+        OnPropertyChanged(nameof(ForceFormulaInput)); // ComboBox shows the active formula again
+
+        Message = "All formulas deleted (\"Restore Defaults\" brings the default list back)";
+    }
+
+    /// <summary>
+    /// RestoreDefaultItems
+    /// "Restore Defaults": the original list and the default formula.
+    /// </summary>
+    private void RestoreDefaultItems()
+    {
+        FillItemList(ExampleFormulas);
+
+        ForceFormulaInput = DefaultForceFormulaInput;
+        selectedItem = DefaultForceFormulaInput;
+        OnPropertyChanged(nameof(SelectedItem));
+        OnPropertyChanged(nameof(ForceFormulaInput));
+
+        Message = "Default formula list restored";
+    }
+
+    /// <summary>
+    /// IsListCommand
+    /// The two special entries of the ComboBox list.
+    /// </summary>
+    private static bool IsListCommand(string? value)
+    {
+        return value == ItemListToXml.DELETE_COMMAND || value == ItemListToXml.RESTORE_COMMAND;
+    }
+
+    /// <summary>
+    /// FormulaKey
+    /// Formula without white space and case, to detect duplicates.
+    /// </summary>
+    private static string FormulaKey(string formula)
+    {
+        return string.Concat(formula.Where(c => !char.IsWhiteSpace(c))).ToLowerInvariant();
     }
 
     private enum StepResult

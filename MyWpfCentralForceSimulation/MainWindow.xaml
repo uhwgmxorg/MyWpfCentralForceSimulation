@@ -132,7 +132,7 @@
                 <Label Grid.Column="0" Content="Formula F" Foreground="Black" HorizontalContentAlignment="Left" Padding="0"/>
                 <Button Grid.Column="1" Content="parse" ToolTip="Parse and validate formula F" ToolTipService.ShowDuration="0x7FFFFFFF" Width="40" Click="Button_ParseFormula_Click" Margin="0,0,0,2"/>
             </Grid>
-            <ComboBox Text="{Binding ForceFormulaInput, UpdateSourceTrigger=LostFocus}" SelectedItem="{Binding SelectedItem}" ItemsSource="{Binding ItemList}" IsEditable="True" Width="162" Height="22" KeyDown="ComboBox_KeyDown" LostFocus="ComboBox_LostFocus" />
+            <ComboBox x:Name="FormulaComboBox" ToolTip="Enter or leaving the field adds the formula to the list | Delete (list open) removes the selected formula | Restore Defaults: default list" Text="{Binding ForceFormulaInput, UpdateSourceTrigger=LostFocus}" SelectedItem="{Binding SelectedItem}" ItemsSource="{Binding ItemList}" IsEditable="True" Width="162" Height="22" PreviewKeyDown="ComboBox_PreviewKeyDown" KeyDown="ComboBox_KeyDown" LostFocus="ComboBox_LostFocus" />
 
             <Label Content="Time Scale" Foreground="Black" HorizontalContentAlignment="Left" Padding="0" Margin="0,4,0,0"/>
             <Grid Margin="0,0,0,4">

@@ -17,4 +17,11 @@
     <Resource Include="Assets\AppIcon.ico" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Template of the formula list; the program saves its own copy next to the exe on close -->
+    <None Update="ItemList.xml">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
 </Project>

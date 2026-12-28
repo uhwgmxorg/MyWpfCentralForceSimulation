@@ -21,6 +21,7 @@ namespace MyWpfCentralForceSimulation
         public string FileName { get; set; }
 
         public static string DELETE_COMMAND = "Delete All Items";
+        public static string RESTORE_COMMAND = "Restore Defaults";
 
         /// <summary>
         /// Constructor

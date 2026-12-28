@@ -2,10 +2,14 @@
 <ItemListToXml xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
   <SelectedItemValues>Gama*((m1*m2)/(r^2))</SelectedItemValues>
   <ItemValues>Gama*((m1*m2)/(r^2))</ItemValues>
-  <ItemValues>Gama*m1*m2/r^2*Exp(-r/200)</ItemValues>
-  <ItemValues>Gama*m1*m2/r^2*(1+0.3*Sin(r/10))</ItemValues>
-  <ItemValues>Gama*m2*r*0.001</ItemValues>
-  <ItemValues>Gama*m1*m2*(1/r^2 + 50/r^3)</ItemValues>
   <ItemValues>Gama*m1*m2/r^2.2</ItemValues>
+  <ItemValues>Gama*m1*m2*(1/r^2 + 20/r^3)</ItemValues>
+  <ItemValues>Gama*m1*m2*(1/r^2 + 50/r^3)</ItemValues>
+  <ItemValues>Gama*m1*m2*(1/r^2 - 50/r^3)</ItemValues>
+  <ItemValues>Gama*m2*r*0.001</ItemValues>
+  <ItemValues>Gama*m1*m2/r^2*(1+0.3*Sin(r/10))</ItemValues>
+  <ItemValues>Gama*m1*m2/r^2*Exp(-r/200)</ItemValues>
+  <ItemValues>Gama*m1*m2/r^3</ItemValues>
   <ItemValues>Delete All Items</ItemValues>
+  <ItemValues>Restore Defaults</ItemValues>
 </ItemListToXml>

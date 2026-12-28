@@ -14,7 +14,16 @@
         <Label Content="{Binding Message}" ToolTip="Click to clear" VerticalAlignment="Top" Margin="20,19,21,0" Height="29" Background="#FF7A7A7A" MouseDown="Lable_Message_MouseDown" Opacity="0.745" FontWeight="Bold"/>
 
         <!-- Simulation canvas -->
-        <Canvas x:Name="SimulationCanvas" Background="Black" Margin="10,63,180,85" ClipToBounds="True">
+        <Canvas x:Name="SimulationCanvas" Background="Black" Margin="10,63,180,85" ClipToBounds="True"
+                ToolTip="Mouse wheel: zoom | drag background: pan | double-click: fit view"
+                MouseWheel="SimulationCanvas_MouseWheel"
+                MouseLeftButtonDown="SimulationCanvas_MouseLeftButtonDown"
+                MouseMove="SimulationCanvas_MouseMove"
+                MouseLeftButtonUp="SimulationCanvas_MouseLeftButtonUp">
+            <!-- Orbit trail (world coordinates, transformed by the view zoom/pan) -->
+            <Polyline x:Name="TrailLine" Stroke="LightBlue" StrokeThickness="1.5" Opacity="0.6"
+                      StrokeLineJoin="Round" IsHitTestVisible="False"/>
+
             <!-- Sun (yellow, centered) -->
             <Ellipse x:Name="Sun" Fill="Yellow" Width="40" Height="40" Stroke="Orange" StrokeThickness="2"
                      Cursor="Hand"
@@ -28,6 +37,10 @@
                      MouseLeftButtonDown="Body_MouseLeftButtonDown"
                      MouseMove="Body_MouseMove"
                      MouseLeftButtonUp="Body_MouseLeftButtonUp"/>
+
+            <!-- Diagnostics: time, step, r, v, angular momentum, energy -->
+            <TextBlock Text="{Binding Diagnostics}" Canvas.Left="6" Canvas.Top="4"
+                       Foreground="#FFD0D0D0" FontFamily="Consolas" FontSize="11" IsHitTestVisible="False"/>
         </Canvas>
 
         <StackPanel HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,63,10,0" Width="165">
@@ -40,7 +53,7 @@
                 <TextBox Grid.Column="0"
                          Text="{Binding EarthV0Input, UpdateSourceTrigger=PropertyChanged}"
                          HorizontalContentAlignment="Right"
-                         ToolTip="Tangential initial velocity (pixels per step)"/>
+                         ToolTip="Tangential initial velocity (length units per time unit)"/>
                 <StackPanel Grid.Column="1">
                     <RepeatButton Height="11" Padding="0" Click="SpinUp_EarthV0_Click">
                         <Path Data="M 0,4 L 4,0 L 8,4 Z" Fill="Black" Stretch="Uniform" Width="8" Height="4"/>
@@ -147,7 +160,7 @@
         <Button Content="Circular Orbit" ToolTip="Sets position and V0 for an exact circular orbit" ToolTipService.ShowDuration="0x7FFFFFFF" HorizontalAlignment="Right" Margin="0,0,10,185" VerticalAlignment="Bottom" Width="125" Click="Button_CircularOrbit_Click"/>
         <Button Content="Start" ToolTip="Start" ToolTipService.ShowDuration="0x7FFFFFFF" HorizontalAlignment="Right" Margin="0,0,10,160" VerticalAlignment="Bottom" Width="125" Click="Button_Start_Click"/>
         <Button Content="Stop" ToolTip="Stop" ToolTipService.ShowDuration="0x7FFFFFFF" HorizontalAlignment="Right" Margin="0,0,10,135" VerticalAlignment="Bottom" Width="125" Click="Button_Stop_Click"/>
-        <Button Content="Clear Dots" ToolTip="Clear orbit trail dots" ToolTipService.ShowDuration="0x7FFFFFFF" HorizontalAlignment="Right" Margin="0,0,10,110" VerticalAlignment="Bottom" Width="125" Click="Button_ClearDots_Click"/>
+        <Button Content="Clear Trail" ToolTip="Clear the orbit trail" ToolTipService.ShowDuration="0x7FFFFFFF" HorizontalAlignment="Right" Margin="0,0,10,110" VerticalAlignment="Bottom" Width="125" Click="Button_ClearDots_Click"/>
         <Button Content="Center Earth" ToolTip="Move Earth to canvas center" ToolTipService.ShowDuration="0x7FFFFFFF" HorizontalAlignment="Right" Margin="0,0,10,85" VerticalAlignment="Bottom" Width="125" Click="Button_CenterEarth_Click"/>
         <Button Content="Reset" ToolTip="Reset" ToolTipService.ShowDuration="0x7FFFFFFF" HorizontalAlignment="Right" Margin="0,0,10,60" VerticalAlignment="Bottom" Width="125" Click="Button_Reset_Click"/>
         <Button Content="Clear" ToolTip="Clear the Output" ToolTipService.ShowDuration="0x7FFFFFFF" HorizontalAlignment="Right" Margin="0,0,10,35" VerticalAlignment="Bottom" Width="125" Click="Button_Clear_Click"/>

@@ -52,6 +52,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
+    private string diagnostics = string.Empty;
+    public string Diagnostics
+    {
+        get { return diagnostics; }
+        set { SetField(ref diagnostics, value, nameof(Diagnostics)); }
+    }
+
     private string earthV0Input = DefaultEarthV0Input;
     public string EarthV0Input
     {
@@ -160,12 +167,21 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     // Simulation time that passes per real second (user setting).
     private double timeScale = 20.0;
 
-    // Fixed integration step in simulation time units. The physics does not depend
-    // on the frame rate: each frame the elapsed time * timeScale is added to an
-    // accumulator, which is consumed in steps of exactly FixedTimeStep.
+    // Integration: velocity Verlet with an adaptive step. The step depends only on
+    // the physical state (never on the frame rate), so a run is reproducible.
+    // FixedTimeStep is the upper limit; near the Sun (steep forces, e.g. 1/r^3)
+    // the step shrinks to AdaptiveEta * min(sqrt(r/a), r/v).
     private const double FixedTimeStep = 0.05;
+    private const double MinTimeStep = 0.0001;
+    private const double AdaptiveEta = 0.02;
     private const int MaxStepsPerFrame = 1000; // safety limit against a spiral of death
-    private double timeAccumulator;
+
+    // Simulation clock: each frame targetTime grows by elapsed seconds * timeScale,
+    // simTime is advanced step by step until it reaches targetTime.
+    private double simTime;
+    private double targetTime;
+    private double lastTimeStep = FixedTimeStep;
+    private int lastStepsPerFrame;
 
     // Rendering-synchronized animation (instead of DispatcherTimer) for smoother motion
     private readonly Stopwatch animationStopwatch = new();
@@ -176,8 +192,41 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private const int OutputEveryNFrames = 20; // Log only every 20 frames
 
     // Trail limit to avoid performance degradation during long runs
-    private readonly Queue<Ellipse> trailDots = new();
-    private const int MaxTrailDots = 1000;
+    private const int MaxTrailPoints = 5000;
+
+    // Body radii in world units. Contact distance Sun-Earth = SunRadius + EarthRadius.
+    private const double SunRadius = 20;
+    private const double EarthRadius = 10;
+
+    // View (zoom/pan): screen = world * viewScale + viewOffset
+    private double viewScale = 1.0;
+    private double viewOffsetX;
+    private double viewOffsetY;
+    private const double MinViewScale = 0.02;
+    private const double MaxViewScale = 50;
+    private bool isPanning;
+    private Point panStart;
+    private double panStartOffsetX;
+    private double panStartOffsetY;
+
+    // Diagnostics (per unit of m2): angular momentum and energy with their drift since Start
+    private const int DiagnosticsEveryNFrames = 6;
+    private int diagnosticsCounter;
+    private double referenceEnergy = double.NaN;
+    private double referenceAngularMomentum = double.NaN;
+
+    // Example formulas offered in the ComboBox
+    private static readonly string[] ExampleFormulas =
+    {
+        "Gama*((m1*m2)/(r^2))",                // Newton: closed ellipses
+        "Gama*m1*m2/r^2.2",                    // slightly steeper: rosette orbit (not closed)
+        "Gama*m1*m2*(1/r^2 + 20/r^3)",         // small 1/r^3 term: perihelion precession
+        "Gama*m1*m2*(1/r^2 - 50/r^3)",         // repulsive core: Earth never reaches the Sun
+        "Gama*m2*r*0.001",                     // Hooke spring force: closed ellipses
+        "Gama*m1*m2/r^2*(1 + 0.3*Sin(r/10))",  // radial ripples
+        "Gama*m1*m2/r^2*Exp(-r/200)",          // screened (Yukawa) force
+        "Gama*m1*m2/r^3"                       // unstable: spiral into the Sun
+    };
 
     // Drag and drop for initial conditions
     private bool isDragging;
@@ -214,6 +263,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         ItemListToXml = new ItemListToXml();
         ItemList = ItemListToXml.Load(ref selectedItem);
+        AddExampleFormulas();
         SelectedItem = selectedItem;
         ForceFormulaInput = DefaultForceFormulaInput;
 
@@ -295,7 +345,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             }
 
             isRunning = true;
-            timeAccumulator = 0;
+            simTime = 0;
+            targetTime = 0;
+            ResetDiagnosticReference();
             animationStopwatch.Restart();
             CompositionTarget.Rendering += CompositionTarget_Rendering;
             Message = "Simulation started";
@@ -332,9 +384,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     /// <param name="e"></param>
     private void Button_ClearDots_Click(object sender, RoutedEventArgs e)
     {
-        ClearTrailDots();
-        Message = "Trail dots cleared";
-        Output += "--- Trail dots cleared ---\n";
+        ClearTrail();
+        Message = "Trail cleared";
+        Output += "--- Trail cleared ---\n";
     }
 
     /// <summary>
@@ -344,9 +396,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     /// <param name="e"></param>
     private void Button_CenterEarth_Click(object sender, RoutedEventArgs e)
     {
-        earthX = SimulationCanvas.ActualWidth / 2;
-        earthY = SimulationCanvas.ActualHeight / 2;
+        // Center of the visible canvas area (keeps zoom/pan)
+        Point center = CanvasCenterWorld();
+        earthX = center.X;
+        earthY = center.Y;
 
+        ClearTrail(); // teleport: the old trail would be connected by a straight line
         UpdatePositions(addTrailDot: false);
 
         Message = "Earth centered";
@@ -365,6 +420,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         CompositionTarget.Rendering -= CompositionTarget_Rendering;
 
         Message = "Reset positions";
+
+        // Back to the default view (no zoom/pan) and a fresh simulation clock
+        ResetView();
+        ResetSimulationClock();
 
         // Sun position
         // Place the Sun in the center of the canvas
@@ -401,7 +460,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
 
         // Clear trail dots
-        ClearTrailDots();
+        ClearTrail();
 
         UpdatePositions();
 
@@ -455,9 +514,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             return;
         }
 
-        // Place the Sun in the center of the canvas
-        sunX = SimulationCanvas.ActualWidth / 2;
-        sunY = SimulationCanvas.ActualHeight / 2;
+        // Place the Sun at the center of the visible canvas area (keeps zoom/pan)
+        Point center = CanvasCenterWorld();
+        sunX = center.X;
+        sunY = center.Y;
+        ResetSimulationClock();
 
         // Place Earth at a fixed radius to the right of the Sun
         earthX = sunX + OrbitRadius;
@@ -478,7 +539,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         ApplyTangentialVelocity(v0);
         applyV0OnStart = false; // exact (unrounded) velocity stays in use on Start
 
-        ClearTrailDots();
+        ClearTrail();
         UpdatePositions();
 
         Message = "Circular orbit set";
@@ -630,6 +691,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         Message = "Welcome to MyWpfCentralForceSimulation";
 
+        // Prepare formula F (needed for the energy display); errors are shown in Message
+        TryInitializeForceExpression();
+
         // Set initial positions
         InitializePositions();
     }
@@ -711,12 +775,15 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             Output += "--- Simulation stopped (object is being moved) ---\n";
         }
 
-        Point mousePos = e.GetPosition(SimulationCanvas);
+        // Moving a body changes the initial condition: the old trail would be misleading
+        ClearTrail();
+
+        Point mouseWorld = ScreenToWorld(e.GetPosition(SimulationCanvas));
         double bodyCenterX = body == Sun ? sunX : earthX;
         double bodyCenterY = body == Sun ? sunY : earthY;
 
-        dragOffsetX = bodyCenterX - mousePos.X;
-        dragOffsetY = bodyCenterY - mousePos.Y;
+        dragOffsetX = bodyCenterX - mouseWorld.X;
+        dragOffsetY = bodyCenterY - mouseWorld.Y;
 
         draggedBody = body;
         isDragging = true;
@@ -736,25 +803,26 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             return;
         }
 
-        Point mousePos = e.GetPosition(SimulationCanvas);
-        double newX = mousePos.X + dragOffsetX;
-        double newY = mousePos.Y + dragOffsetY;
+        Point mouseWorld = ScreenToWorld(e.GetPosition(SimulationCanvas));
+        Point screen = WorldToScreen(mouseWorld.X + dragOffsetX, mouseWorld.Y + dragOffsetY);
 
+        // Keep the body inside the visible canvas
         double halfWidth = draggedBody.Width / 2;
         double halfHeight = draggedBody.Height / 2;
+        double screenX = Math.Clamp(screen.X, halfWidth, Math.Max(halfWidth, SimulationCanvas.ActualWidth - halfWidth));
+        double screenY = Math.Clamp(screen.Y, halfHeight, Math.Max(halfHeight, SimulationCanvas.ActualHeight - halfHeight));
 
-        newX = Math.Clamp(newX, halfWidth, SimulationCanvas.ActualWidth - halfWidth);
-        newY = Math.Clamp(newY, halfHeight, SimulationCanvas.ActualHeight - halfHeight);
+        Point world = ScreenToWorld(new Point(screenX, screenY));
 
         if (draggedBody == Sun)
         {
-            sunX = newX;
-            sunY = newY;
+            sunX = world.X;
+            sunY = world.Y;
         }
         else if (draggedBody == Earth)
         {
-            earthX = newX;
-            earthY = newY;
+            earthX = world.X;
+            earthY = world.Y;
         }
 
         UpdatePositions(addTrailDot: false);
@@ -782,6 +850,79 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         Message = $"{bodyName} positioned";
         Output += $"{bodyName} set to X={x:F0}, Y={y:F0}\n";
+        e.Handled = true;
+    }
+
+    /// <summary>
+    /// SimulationCanvas_MouseWheel
+    /// Zooms around the mouse cursor.
+    /// </summary>
+    private void SimulationCanvas_MouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        Point cursor = e.GetPosition(SimulationCanvas);
+        Point world = ScreenToWorld(cursor);
+
+        double factor = e.Delta > 0 ? 1.15 : 1 / 1.15;
+        viewScale = Math.Clamp(viewScale * factor, MinViewScale, MaxViewScale);
+
+        // Keep the world point under the cursor fixed
+        viewOffsetX = cursor.X - world.X * viewScale;
+        viewOffsetY = cursor.Y - world.Y * viewScale;
+
+        RefreshView();
+        e.Handled = true;
+    }
+
+    /// <summary>
+    /// SimulationCanvas_MouseLeftButtonDown
+    /// Background click: starts panning, double-click fits the view to the orbit.
+    /// (Sun and Earth handle and swallow their own clicks.)
+    /// </summary>
+    private void SimulationCanvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount == 2)
+        {
+            FitView();
+            e.Handled = true;
+            return;
+        }
+
+        isPanning = true;
+        panStart = e.GetPosition(SimulationCanvas);
+        panStartOffsetX = viewOffsetX;
+        panStartOffsetY = viewOffsetY;
+        SimulationCanvas.CaptureMouse();
+        e.Handled = true;
+    }
+
+    /// <summary>
+    /// SimulationCanvas_MouseMove
+    /// </summary>
+    private void SimulationCanvas_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (!isPanning)
+        {
+            return;
+        }
+
+        Point current = e.GetPosition(SimulationCanvas);
+        viewOffsetX = panStartOffsetX + (current.X - panStart.X);
+        viewOffsetY = panStartOffsetY + (current.Y - panStart.Y);
+        RefreshView();
+    }
+
+    /// <summary>
+    /// SimulationCanvas_MouseLeftButtonUp
+    /// </summary>
+    private void SimulationCanvas_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!isPanning)
+        {
+            return;
+        }
+
+        isPanning = false;
+        SimulationCanvas.ReleaseMouseCapture();
         e.Handled = true;
     }
 
@@ -839,26 +980,37 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         // so the simulation does not "jump".
         elapsedSeconds = Math.Min(elapsedSeconds, 0.1);
 
-        timeAccumulator += elapsedSeconds * timeScale;
+        targetTime += elapsedSeconds * timeScale;
 
         int steps = 0;
-        while (timeAccumulator >= FixedTimeStep && steps < MaxStepsPerFrame)
+        while (simTime < targetTime && steps < MaxStepsPerFrame)
         {
-            if (!StepSimulation(FixedTimeStep))
+            StepResult result = AdvanceOneStep(out double dt);
+
+            if (result == StepResult.Collision)
             {
-                // Force/acceleration not computable (e.g. Earth on top of the Sun)
-                timeAccumulator = 0;
+                StopSimulation("Earth hit the Sun", "--- Collision with the Sun: simulation stopped ---\n");
                 break;
             }
 
-            timeAccumulator -= FixedTimeStep;
+            if (result == StepResult.Failed)
+            {
+                // Force/acceleration not computable (e.g. invalid formula result)
+                targetTime = simTime;
+                break;
+            }
+
+            simTime += dt;
+            lastTimeStep = dt;
             steps++;
         }
 
         if (steps >= MaxStepsPerFrame)
         {
-            timeAccumulator = 0; // discard what cannot be caught up
+            targetTime = simTime; // discard what cannot be caught up
         }
+
+        lastStepsPerFrame = steps;
 
         UpdatePositions();
     }
@@ -891,6 +1043,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         // Earth in the top-left area
         earthX = 100;
         earthY = 100;
+
+        // Initial velocity from V0 (same as Reset), so the display is consistent
+        if (TryParseV0(out double initialV0) && ApplyTangentialVelocity(initialV0))
+        {
+            applyV0OnStart = false;
+        }
 
         UpdatePositions();
 
@@ -1212,22 +1370,27 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     /// <summary>
     /// UpdatePositions
-    /// Updates visual positions on the canvas
+    /// Updates visual positions and sizes on the canvas (world -> screen)
     /// </summary>
     private void UpdatePositions(bool addTrailDot = true)
     {
+        // Bodies are drawn in proportion to the zoom, so the contact radius matches the picture
+        Sun.Width = Sun.Height = Math.Max(2 * SunRadius * viewScale, 6);
+        Earth.Width = Earth.Height = Math.Max(2 * EarthRadius * viewScale, 4);
+
         // Position Sun (center of the circle)
-        Canvas.SetLeft(Sun, sunX - Sun.Width / 2);
-        Canvas.SetTop(Sun, sunY - Sun.Height / 2);
+        Point sunScreen = WorldToScreen(sunX, sunY);
+        Canvas.SetLeft(Sun, sunScreen.X - Sun.Width / 2);
+        Canvas.SetTop(Sun, sunScreen.Y - Sun.Height / 2);
 
         // Position Earth (center of the circle)
-        Canvas.SetLeft(Earth, earthX - Earth.Width / 2);
-        Canvas.SetTop(Earth, earthY - Earth.Height / 2);
+        Point earthScreen = WorldToScreen(earthX, earthY);
+        Canvas.SetLeft(Earth, earthScreen.X - Earth.Width / 2);
+        Canvas.SetTop(Earth, earthScreen.Y - Earth.Height / 2);
 
-        // Add trail point (small dot at current position)
         if (addTrailDot)
         {
-            AddTrailDot(earthX, earthY);
+            AddTrailPoint(earthX, earthY);
         }
 
         // Log only every N frames to reduce overhead
@@ -1240,83 +1403,209 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 frameCounter = 0;
             }
         }
-        else
+
+        // The energy needs a numerical integral of the force: not on every frame
+        diagnosticsCounter++;
+        if (!isRunning || diagnosticsCounter % DiagnosticsEveryNFrames == 0)
         {
-            Output += $"Update: Earth at X={earthX:F0}, Y={earthY:F0}\n";
+            UpdateDiagnostics();
         }
     }
 
     /// <summary>
-    /// AddTrailDot
-    /// Adds a small dot to the orbit trail
+    /// AddTrailPoint
+    /// Appends a point (world coordinates) to the orbit trail polyline
     /// </summary>
-    /// <param name="x">Earth X position</param>
-    /// <param name="y">Earth Y position</param>
-    private void AddTrailDot(double x, double y)
+    private void AddTrailPoint(double x, double y)
     {
-        // Small point (2x2 pixels)
-        Ellipse dot = new Ellipse
+        PointCollection points = TrailLine.Points;
+
+        if (points.Count > 0)
         {
-            Width = 2,
-            Height = 2,
-            Fill = Brushes.LightBlue,
-            Opacity = 0.6
-        };
-
-        // Set position on canvas (centered on Earth position)
-        Canvas.SetLeft(dot, x - dot.Width / 2);
-        Canvas.SetTop(dot, y - dot.Height / 2);
-
-        // Add to canvas
-        SimulationCanvas.Children.Add(dot);
-        trailDots.Enqueue(dot);
-
-        // Remove oldest points if max count is exceeded
-        while (trailDots.Count > MaxTrailDots)
-        {
-            SimulationCanvas.Children.Remove(trailDots.Dequeue());
-        }
-    }
-
-    /// <summary>
-    /// ClearTrailDots
-    /// Removes all trail points from the canvas (except Sun and Earth)
-    /// </summary>
-    private void ClearTrailDots()
-    {
-        // Build list of elements to remove
-        var dotsToRemove = new List<UIElement>();
-
-        foreach (UIElement child in SimulationCanvas.Children)
-        {
-            // Remove only ellipses that are not Sun or Earth
-            if (child is Ellipse ellipse && ellipse != Sun && ellipse != Earth)
+            // Skip points closer than half a screen pixel to the previous one
+            Point last = points[points.Count - 1];
+            double minDistance = 0.5 / viewScale;
+            double ddx = x - last.X;
+            double ddy = y - last.Y;
+            if (ddx * ddx + ddy * ddy < minDistance * minDistance)
             {
-                dotsToRemove.Add(ellipse);
+                return;
             }
         }
 
-        // Remove all collected points
-        foreach (var dot in dotsToRemove)
-        {
-            SimulationCanvas.Children.Remove(dot);
-        }
+        points.Add(new Point(x, y));
 
-        trailDots.Clear();
+        while (points.Count > MaxTrailPoints)
+        {
+            points.RemoveAt(0);
+        }
     }
 
     /// <summary>
-    /// StepSimulation
-    /// One velocity-Verlet (kick-drift-kick) step with fixed time step dt.
-    /// Second order and symplectic: far more accurate than Euler for orbits.
-    /// The state is only changed if both accelerations could be computed.
+    /// ClearTrail
+    /// Removes the whole orbit trail
     /// </summary>
-    private bool StepSimulation(double dt)
+    private void ClearTrail()
     {
+        TrailLine.Points.Clear();
+    }
+
+    /// <summary>
+    /// WorldToScreen / ScreenToWorld / CanvasCenterWorld
+    /// Conversion between simulation (world) and canvas (screen) coordinates.
+    /// </summary>
+    private Point WorldToScreen(double x, double y) =>
+        new(x * viewScale + viewOffsetX, y * viewScale + viewOffsetY);
+
+    private Point ScreenToWorld(Point screen) =>
+        new((screen.X - viewOffsetX) / viewScale, (screen.Y - viewOffsetY) / viewScale);
+
+    private Point CanvasCenterWorld() =>
+        ScreenToWorld(new Point(SimulationCanvas.ActualWidth / 2, SimulationCanvas.ActualHeight / 2));
+
+    /// <summary>
+    /// ApplyViewTransform
+    /// The trail lives in world coordinates and is moved/scaled by a render transform.
+    /// </summary>
+    private void ApplyViewTransform()
+    {
+        TrailLine.RenderTransform = new MatrixTransform(viewScale, 0, 0, viewScale, viewOffsetX, viewOffsetY);
+        TrailLine.StrokeThickness = 1.5 / viewScale; // constant line width on screen
+    }
+
+    /// <summary>
+    /// RefreshView
+    /// </summary>
+    private void RefreshView()
+    {
+        ApplyViewTransform();
+        UpdatePositions(addTrailDot: false);
+    }
+
+    /// <summary>
+    /// ResetView
+    /// No zoom, no pan
+    /// </summary>
+    private void ResetView()
+    {
+        viewScale = 1.0;
+        viewOffsetX = 0;
+        viewOffsetY = 0;
+        ApplyViewTransform();
+    }
+
+    /// <summary>
+    /// FitView
+    /// Zooms and pans so that Sun, Earth and the whole trail are visible.
+    /// </summary>
+    private void FitView()
+    {
+        double width = SimulationCanvas.ActualWidth;
+        double height = SimulationCanvas.ActualHeight;
+        if (width <= 0 || height <= 0)
+        {
+            return;
+        }
+
+        double minX = Math.Min(sunX, earthX);
+        double maxX = Math.Max(sunX, earthX);
+        double minY = Math.Min(sunY, earthY);
+        double maxY = Math.Max(sunY, earthY);
+
+        foreach (Point p in TrailLine.Points)
+        {
+            minX = Math.Min(minX, p.X);
+            maxX = Math.Max(maxX, p.X);
+            minY = Math.Min(minY, p.Y);
+            maxY = Math.Max(maxY, p.Y);
+        }
+
+        double padding = SunRadius + 10;
+        minX -= padding;
+        maxX += padding;
+        minY -= padding;
+        maxY += padding;
+
+        const double margin = 20;
+        double scaleX = (width - 2 * margin) / (maxX - minX);
+        double scaleY = (height - 2 * margin) / (maxY - minY);
+        viewScale = Math.Clamp(Math.Min(scaleX, scaleY), MinViewScale, MaxViewScale);
+
+        viewOffsetX = width / 2 - (minX + maxX) / 2 * viewScale;
+        viewOffsetY = height / 2 - (minY + maxY) / 2 * viewScale;
+
+        RefreshView();
+    }
+
+    /// <summary>
+    /// ResetSimulationClock
+    /// </summary>
+    private void ResetSimulationClock()
+    {
+        simTime = 0;
+        targetTime = 0;
+        lastTimeStep = FixedTimeStep;
+        lastStepsPerFrame = 0;
+    }
+
+    /// <summary>
+    /// StopSimulation
+    /// Stops a running simulation and reports the reason.
+    /// </summary>
+    private void StopSimulation(string message, string outputLine)
+    {
+        if (!isRunning)
+        {
+            return;
+        }
+
+        isRunning = false;
+        CompositionTarget.Rendering -= CompositionTarget_Rendering;
+        Message = message;
+        Output += outputLine;
+    }
+
+    /// <summary>
+    /// AddExampleFormulas
+    /// Makes sure the example formulas are in the ComboBox list (in front of the delete command).
+    /// </summary>
+    private void AddExampleFormulas()
+    {
+        foreach (string example in ExampleFormulas)
+        {
+            if (ItemList.Contains(example))
+            {
+                continue;
+            }
+
+            int index = ItemList.IndexOf(ItemListToXml.DELETE_COMMAND);
+            ItemList.Insert(index < 0 ? ItemList.Count : index, example);
+        }
+    }
+
+    private enum StepResult
+    {
+        Ok,
+        Failed,
+        Collision
+    }
+
+    /// <summary>
+    /// AdvanceOneStep
+    /// One velocity-Verlet (kick-drift-kick) step with an adaptive step size dt.
+    /// Second order and symplectic; for a central force the angular momentum is
+    /// conserved exactly. The state is only changed if the step succeeds.
+    /// </summary>
+    private StepResult AdvanceOneStep(out double dt)
+    {
+        dt = 0;
+
         if (!TryComputeAcceleration(earthX, earthY, out double ax0, out double ay0))
         {
-            return false;
+            return StepResult.Failed;
         }
+
+        dt = ChooseTimeStep(ax0, ay0);
 
         double halfVx = earthSpeedX + 0.5 * ax0 * dt;
         double halfVy = earthSpeedY + 0.5 * ay0 * dt;
@@ -1324,16 +1613,44 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         double newX = earthX + halfVx * dt;
         double newY = earthY + halfVy * dt;
 
+        // Contact with the Sun (only if approaching, so a body placed inside can still leave)
+        double oldR = Math.Sqrt((earthX - sunX) * (earthX - sunX) + (earthY - sunY) * (earthY - sunY));
+        double newR = Math.Sqrt((newX - sunX) * (newX - sunX) + (newY - sunY) * (newY - sunY));
+        if (newR < SunRadius + EarthRadius && newR <= oldR)
+        {
+            return StepResult.Collision;
+        }
+
         if (!TryComputeAcceleration(newX, newY, out double ax1, out double ay1))
         {
-            return false;
+            return StepResult.Failed;
         }
 
         earthX = newX;
         earthY = newY;
         earthSpeedX = halfVx + 0.5 * ax1 * dt;
         earthSpeedY = halfVy + 0.5 * ay1 * dt;
-        return true;
+        return StepResult.Ok;
+    }
+
+    /// <summary>
+    /// ChooseTimeStep
+    /// dt = eta * min(sqrt(r/a), r/v), limited to [MinTimeStep, FixedTimeStep].
+    /// Short steps where the force changes quickly (close to the Sun), long steps far away.
+    /// </summary>
+    private double ChooseTimeStep(double ax, double ay)
+    {
+        double dx = earthX - sunX;
+        double dy = earthY - sunY;
+        double r = Math.Sqrt(dx * dx + dy * dy);
+        double a = Math.Sqrt(ax * ax + ay * ay);
+        double v = Math.Sqrt(earthSpeedX * earthSpeedX + earthSpeedY * earthSpeedY);
+
+        double fallTime = a > 1e-12 ? Math.Sqrt(r / a) : double.MaxValue;
+        double flightTime = v > 1e-12 ? r / v : double.MaxValue;
+
+        double dt = AdaptiveEta * Math.Min(fallTime, flightTime);
+        return Math.Clamp(dt, MinTimeStep, FixedTimeStep);
     }
 
     /// <summary>
@@ -1365,6 +1682,105 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         ax = acceleration * (dx / r);
         ay = acceleration * (dy / r);
         return true;
+    }
+
+    /// <summary>
+    /// ResetDiagnosticReference
+    /// The drift of L and E is measured from the next computed values.
+    /// </summary>
+    private void ResetDiagnosticReference()
+    {
+        referenceEnergy = double.NaN;
+        referenceAngularMomentum = double.NaN;
+    }
+
+    /// <summary>
+    /// TryComputePotential
+    /// Potential energy per unit m2 at distance r, U(r) = integral from OrbitRadius to r of F(rho)/m2 drho
+    /// (Simpson rule), U(OrbitRadius) = 0. Works for any central force formula.
+    /// </summary>
+    private bool TryComputePotential(double r, out double potential)
+    {
+        potential = 0;
+
+        const int intervals = 100; // even number for Simpson
+        double r0 = OrbitRadius;
+        double h = (r - r0) / intervals;
+        if (h == 0)
+        {
+            return true;
+        }
+
+        double sum = 0;
+        for (int i = 0; i <= intervals; i++)
+        {
+            if (!TryEvaluateForce(sunMass, earthMass, r0 + i * h, out double force))
+            {
+                return false;
+            }
+
+            double weight = (i == 0 || i == intervals) ? 1 : (i % 2 == 1 ? 4 : 2);
+            sum += weight * force / earthMass;
+        }
+
+        potential = sum * h / 3;
+        return true;
+    }
+
+    /// <summary>
+    /// FormatDrift
+    /// Relative change of a conserved quantity since Start.
+    /// </summary>
+    private static string FormatDrift(double value, double reference)
+    {
+        if (double.IsNaN(reference))
+        {
+            return "-";
+        }
+
+        double drift = (value - reference) / Math.Max(Math.Abs(reference), 1e-9);
+        return drift.ToString("0.0e+0", CultureInfo.CurrentCulture);
+    }
+
+    /// <summary>
+    /// UpdateDiagnostics
+    /// Shows time, step, distance, speed and the conserved quantities (per unit m2).
+    /// L is conserved for every central force, E for every force that only depends on r.
+    /// A drift therefore shows numerical error, not physics.
+    /// </summary>
+    private void UpdateDiagnostics()
+    {
+        double dx = earthX - sunX;
+        double dy = earthY - sunY;
+        double r = Math.Sqrt(dx * dx + dy * dy);
+        double speed = Math.Sqrt(earthSpeedX * earthSpeedX + earthSpeedY * earthSpeedY);
+        double angularMomentum = dx * earthSpeedY - dy * earthSpeedX;
+
+        bool hasEnergy = TryComputePotential(r, out double potential);
+        double energy = 0.5 * speed * speed + potential;
+
+        if (isRunning)
+        {
+            if (double.IsNaN(referenceAngularMomentum))
+            {
+                referenceAngularMomentum = angularMomentum;
+            }
+
+            if (double.IsNaN(referenceEnergy) && hasEnergy)
+            {
+                referenceEnergy = energy;
+            }
+        }
+
+        string energyLine = hasEnergy
+            ? $"E/m2={energy:F3}  dE/|E0|={FormatDrift(energy, referenceEnergy)}"
+            : "E/m2=-";
+
+        Diagnostics =
+            $"t={simTime:F1}  dt={lastTimeStep:0.####}  steps/frame={lastStepsPerFrame}\n" +
+            $"r={r:F1}  v={speed:F3}\n" +
+            $"L/m2={angularMomentum:F2}  dL/L0={FormatDrift(angularMomentum, referenceAngularMomentum)}\n" +
+            energyLine;
     }
 
     /// <summary>

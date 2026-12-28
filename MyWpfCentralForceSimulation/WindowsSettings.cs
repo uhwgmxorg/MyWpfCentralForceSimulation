@@ -11,8 +11,8 @@ namespace MyWpfCentralForceSimulation
 {
     public class WindowsSettings
     {
-        private Window _window = null;
-        private WindowApplicationSettings _windowApplicationSettings = null;
+        private Window _window = null!;
+        private WindowApplicationSettings? _windowApplicationSettings = null;
 
         /// <summary>
         /// Register the "Save" attached property and the "OnSaveInvalidated" callback 
@@ -56,7 +56,7 @@ namespace MyWpfCentralForceSimulation
         /// </summary>
         private static void OnSaveInvalidated(DependencyObject dependencyObject, DependencyPropertyChangedEventArgs e)
         {
-            Window Window = dependencyObject as Window;
+            Window? Window = dependencyObject as Window;
             if (Window != null)
             {
                 if ((bool)e.NewValue)
@@ -128,7 +128,7 @@ namespace MyWpfCentralForceSimulation
         /// </summary>
         /// <param name="sender"></param>
         /// <param name="e"></param>
-        private void WindowInitialized(object sender, EventArgs e)
+        private void WindowInitialized(object? sender, EventArgs e)
         {
             LoadWindowState();
         }
@@ -138,7 +138,7 @@ namespace MyWpfCentralForceSimulation
         /// </summary>
         /// <param name="sender"></param>
         /// <param name="e"></param>
-        private void WindowClosing(object sender, CancelEventArgs e)
+        private void WindowClosing(object? sender, CancelEventArgs e)
         {
             SaveWindowState();
         }
